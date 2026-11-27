@@ -29,8 +29,9 @@ export const env = {
   get twilioApiKeySecret() {
     return req("TWILIO_API_KEY_SECRET");
   },
-  get twilioTwimlAppSid() {
-    return req("TWILIO_TWIML_APP_SID");
+  /** Opcional: solo si se quiere llamar directamente desde el navegador (requiere cuenta paga). */
+  get twilioTwimlAppSid(): string | undefined {
+    return process.env.TWILIO_TWIML_APP_SID || undefined;
   },
   /** Número que se muestra al devolver llamadas (E.164) */
   get twilioCallerId() {
