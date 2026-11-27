@@ -3,9 +3,13 @@
 // Uso: abrir /api/admin/setup-twilio estando logueado como admin.
 //      /api/admin/setup-twilio?buy=1  → si la cuenta no tiene números, intenta comprar uno de EE. UU. con voz
 //      (en cuentas de prueba, Twilio permite un número) y lo deja configurado.
+//      /api/admin/setup-twilio?verify=3001234567 → Twilio llama a ese celular; se marca el código que muestra
+//      esta página (necesario en cuentas de prueba antes de comprar y para poder llamar a ese número).
+//      /api/admin/setup-twilio?verified=1 → lista los celulares ya verificados
 import { currentAgent } from "@/lib/supabase";
 import { twilioClient, url } from "@/lib/twilio";
 import { env } from "@/lib/env";
+import { toE164 } from "@/lib/phone";
 
 export async function GET(req: Request) {
   const me = await currentAgent();
@@ -21,6 +25,21 @@ export async function GET(req: Request) {
     statusCallbackMethod: "POST" as const,
   };
   try {
+    const toVerify = sp.get("verify");
+    if (toVerify) {
+      const phone = toE164(toVerify);
+      if (!phone) return Response.json({ ok: false, error: "Número inválido" }, { status: 400 });
+      const v = await tw.validationRequests.create({ phoneNumber: phone, friendlyName: me.name });
+      return Response.json({
+        ok: true,
+        codigo: v.validationCode,
+        instrucciones: `Twilio va a llamar a ${phone} en unos segundos. Contesta y marca el código ${v.validationCode} en el teclado del celular. Luego abre ?verified=1 para confirmar.`,
+      });
+    }
+    if (sp.get("verified") === "1") {
+      const ids = await tw.outgoingCallerIds.list({ limit: 20 });
+      return Response.json({ ok: true, verificados: ids.map((i) => i.phoneNumber) });
+    }
     if (sp.get("buy") === "1") {
       const existing = await tw.incomingPhoneNumbers.list({ limit: 5 });
       if (existing.length) {
