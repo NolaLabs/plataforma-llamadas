@@ -1,6 +1,8 @@
 // Nota post-llamada (y actualiza nombre/vehículo del cliente si se envían).
 import { z } from "zod";
 import { currentAgent, db } from "@/lib/supabase";
+import { isDemo } from "@/lib/demo/mode";
+import { demoSaveNote } from "@/lib/demo/store";
 
 const Body = z.object({
   outcome: z.enum(["venta", "cotizado", "seguimiento", "no_interesado", "equivocado", "otro"]),
@@ -19,6 +21,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const parsed = Body.safeParse(await req.json());
   if (!parsed.success) return Response.json({ error: parsed.error.issues }, { status: 400 });
   const b = parsed.data;
+  if (isDemo()) {
+    return demoSaveNote(agent, id, b) ? Response.json({ ok: true }) : Response.json({ error: "llamada no existe" }, { status: 404 });
+  }
   const sb = db();
 
   // Acepta el id interno (uuid) o el CallSid de Twilio (llamadas salientes desde el navegador)

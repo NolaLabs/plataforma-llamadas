@@ -1,5 +1,7 @@
 // Panel admin: métricas por comercial en un rango + llamadas + devoluciones pendientes.
 import { currentAgent, db } from "@/lib/supabase";
+import { isDemo } from "@/lib/demo/mode";
+import { demoOverview } from "@/lib/demo/store";
 
 export async function GET(req: Request) {
   const me = await currentAgent();
@@ -8,13 +10,14 @@ export async function GET(req: Request) {
   // por defecto: hoy (hora Bogotá, UTC-5)
   const from = sp.get("from") ?? new Date(new Date().setUTCHours(5, 0, 0, 0)).toISOString();
   const to = sp.get("to") ?? new Date().toISOString();
+  if (isDemo()) return Response.json(demoOverview(from, to));
   const sb = db();
 
   const [agents, calls, attempts, callbacks, notes] = await Promise.all([
     sb.from("agents").select("id, name, role, status, in_call, last_seen_at").eq("active", true).order("name"),
     sb
       .from("calls")
-      .select("id, direction, status, routing_reason, started_at, duration_seconds, agent_id, voicemail_url, customers(phone_e164, name), agents(name), business_lines(label)")
+      .select("id, direction, status, routing_reason, started_at, duration_seconds, agent_id, customer_id, voicemail_url, customers(phone_e164, name), agents(name), business_lines(label)")
       .gte("started_at", from)
       .lte("started_at", to)
       .order("started_at", { ascending: false })
@@ -22,7 +25,7 @@ export async function GET(req: Request) {
     sb.from("call_attempts").select("agent_id, result, single_ring").gte("created_at", from).lte("created_at", to),
     sb
       .from("callbacks")
-      .select("id, agent_id, reason, created_at, customers(phone_e164, name), agents(name)")
+      .select("id, agent_id, reason, created_at, due_at, customers(phone_e164, name), agents(name)")
       .eq("status", "pendiente")
       .order("created_at"),
     sb.from("call_notes").select("agent_id, outcome").gte("created_at", from).lte("created_at", to),

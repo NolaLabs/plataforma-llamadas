@@ -2,6 +2,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { env } from "./env";
+import { DEMO_AGENT_COOKIE, isDemo } from "./demo/mode";
+import { demoAgent } from "./demo/store";
 
 let admin: SupabaseClient | null = null;
 
@@ -49,6 +51,11 @@ export interface AgentRow {
 
 /** Comercial de la sesión actual, o null. */
 export async function currentAgent(): Promise<AgentRow | null> {
+  if (isDemo()) {
+    // Modo demostración: sin login; se entra como el comercial elegido en "Ver como" (por defecto, el admin).
+    const store = await cookies();
+    return demoAgent(store.get(DEMO_AGENT_COOKIE)?.value);
+  }
   const sb = await authClient();
   const { data } = await sb.auth.getUser();
   if (!data.user) return null;

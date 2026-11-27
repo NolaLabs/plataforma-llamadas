@@ -1,9 +1,12 @@
 // Datos de la consola: clientes esperándome, llamadas por devolver y mis números del día.
 import { currentAgent, db } from "@/lib/supabase";
+import { isDemo } from "@/lib/demo/mode";
+import { demoSummary } from "@/lib/demo/store";
 
 export async function GET() {
   const agent = await currentAgent();
   if (!agent) return Response.json({ error: "no autorizado" }, { status: 401 });
+  if (isDemo()) return Response.json(demoSummary(agent));
   const sb = db();
   const since = new Date();
   since.setHours(since.getHours() - 24);

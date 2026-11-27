@@ -1,7 +1,144 @@
 @import "tailwindcss";
 
-body {
-  background: #f6f7f9;
-  color: #111827;
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+/*
+ * Central de llamadas — tokens.
+ * El color dice en qué estado está una llamada o un comercial, no decora:
+ *   go    → contestar, disponible
+ *   busy  → en llamada, cliente tuyo
+ *   hold  → en pausa, esperando en cola
+ *   stop  → colgar, perdida
+ *   tag   → precio cotizado (la etiqueta amarilla de mostrador)
+ * Los botones principales van en grafito (ink) para no competir con esos estados.
+ */
+@theme {
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+
+  --color-ink: #141a24;
+  --color-ink-2: #222a38;
+  --color-ink-3: #2f3848;
+  --color-ink-muted: #8d97aa;
+  --color-ink-soft: #c9cfda;
+
+  --color-paper: #f1f2f4;
+  --color-surface: #ffffff;
+  --color-sunken: #f7f8f9;
+  --color-line: #e2e5ea;
+  --color-line-strong: #cdd2da;
+  --color-muted: #5b6577;
+  --color-faint: #8a93a3;
+
+  --color-go: #0a7f46;
+  --color-go-bright: #12b76a;
+  --color-go-soft: #e3f6ec;
+  --color-go-ink: #0b7a43;
+
+  --color-busy: #2558e8;
+  --color-busy-soft: #e6eeff;
+  --color-busy-ink: #1f4fd1;
+
+  --color-hold: #d98200;
+  --color-hold-soft: #fdf1dc;
+  --color-hold-ink: #9a5b00;
+
+  --color-stop: #d92d2a;
+  --color-stop-soft: #fde8e7;
+  --color-stop-ink: #b42318;
+
+  --color-tag: #ffd12e;
+  --color-tag-soft: #fff6d1;
+
+  --radius-xs: 4px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --shadow-lift: 0 1px 0 rgb(20 26 36 / 0.04), 0 1px 2px rgb(20 26 36 / 0.06);
+  --shadow-float: 0 10px 30px -12px rgb(20 26 36 / 0.35), 0 2px 6px rgb(20 26 36 / 0.08);
+
+  --animate-ring: ring 1.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+  --animate-breathe: breathe 3.2s ease-in-out infinite;
+  --animate-enter: enter 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-slide-in: slide-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+
+  @keyframes ring {
+    0% { box-shadow: 0 0 0 0 rgb(18 183 106 / 0.55); }
+    70% { box-shadow: 0 0 0 18px rgb(18 183 106 / 0); }
+    100% { box-shadow: 0 0 0 0 rgb(18 183 106 / 0); }
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+  }
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(6px) scale(0.99); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes slide-in {
+    from { opacity: 0; transform: translateX(24px); }
+    to { opacity: 1; transform: none; }
+  }
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    background: var(--color-paper);
+    color: var(--color-ink);
+  }
+  ::selection {
+    background: var(--color-tag);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-busy);
+    outline-offset: 2px;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+}
+
+@layer utilities {
+  /* Números de teléfono, precios y KPIs: ancho expandido de Archivo y cifras tabulares. */
+  .figure {
+    font-variation-settings: "wdth" 118;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .wide {
+    font-variation-settings: "wdth" 112;
+  }
+  .narrow {
+    font-variation-settings: "wdth" 88;
+  }
+  .tnum {
+    font-variant-numeric: tabular-nums;
+  }
+  .scroll-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
