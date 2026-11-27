@@ -1,6 +1,7 @@
 "use client";
 import { CalendarClock, PhoneIncoming, PhoneMissed, PhoneOutgoing, Voicemail } from "lucide-react";
-import { Avatar, Chip, Empty, PriceTag, Skeleton, cn } from "@/components/ui";
+import { Chip, Empty, PriceTag, Skeleton, cn } from "@/components/ui";
+import { AgentAvatar } from "@/components/team";
 import { duration, firstName, fullDate, when } from "@/lib/format";
 import { callStatus, outcomeOf } from "@/lib/labels";
 import type { HistoryItem, Lookup, NoteRow } from "@/lib/types";
@@ -86,7 +87,7 @@ export function CustomerHistory({
                 {!["completed", "answered"].includes(h.status) && <Chip tone={st.tone}>{st.label}</Chip>}
                 {h.agents && (
                   <span className="ml-auto inline-flex items-center gap-1.5 text-[12.5px] text-muted">
-                    <Avatar name={h.agents.name} size={18} />
+                    <AgentAvatar name={h.agents.name} size={20} />
                     {firstName(h.agents.name)}
                   </span>
                 )}

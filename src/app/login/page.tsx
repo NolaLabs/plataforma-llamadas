@@ -5,6 +5,7 @@ import { PhoneIncoming } from "lucide-react";
 import { supabaseBrowser } from "@/lib/client/supabase-browser";
 import { Button, Field, Input, PriceTag, Spinner } from "@/components/ui";
 import { Logo } from "@/components/shell/Shell";
+import { TEAM_COLORS } from "@/lib/team";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -40,28 +41,46 @@ export default function LoginPage() {
         </div>
 
         <div className="max-w-[520px]">
-          <h1 className="text-[44px] leading-[1.05] font-semibold tracking-[-0.025em] text-balance wide">Cada cliente vuelve con quien lo atendió.</h1>
+          <h1 className="text-[52px] leading-[0.98] font-bold text-balance display">Cada cliente vuelve con quien lo atendió.</h1>
           <p className="mt-5 max-w-[46ch] text-[15.5px] leading-relaxed text-ink-soft">
             Las llamadas de Google Ads suenan en los computadores del equipo, se reparten parejo y queda el registro de quién atendió y qué precio se dio.
           </p>
 
           {/* Así se ve una llamada entrante */}
-          <div className="mt-12 rounded-xl bg-ink-2 shadow-float ring-1 ring-white/[0.06]" aria-hidden>
-            <div className="flex items-center gap-3 border-b border-white/[0.06] px-5 py-3.5">
-              <span className="grid size-8 place-items-center rounded-full bg-go-bright text-ink animate-ring">
-                <PhoneIncoming className="size-4" />
-              </span>
-              <span className="text-[14px] font-semibold">Llamada entrante</span>
-              <span className="rounded-full bg-busy px-2.5 py-0.5 text-[12px] font-medium">Cliente tuyo</span>
+          <div
+            className="relative isolate mt-12 overflow-hidden rounded-2xl shadow-float"
+            style={{ background: "radial-gradient(120% 140% at 100% 0%, #16b46a 0%, #0a8a4c 45%, #076b3a 100%)" }}
+            aria-hidden
+          >
+            <div className="pointer-events-none absolute -top-36 -right-36 size-[420px]">
+              {[0, 1, 2].map((i) => (
+                <span key={i} className="absolute inset-0 rounded-full border-[1.5px] border-white/35 animate-radar-fast" style={{ animationDelay: `${i * 0.5}s` }} />
+              ))}
             </div>
-            <div className="flex flex-wrap items-end justify-between gap-4 px-5 py-5">
+            <div className="relative flex items-center gap-3 px-6 pt-5">
+              <span className="grid size-9 place-items-center rounded-full bg-white text-go">
+                <PhoneIncoming className="size-[18px] animate-shake" strokeWidth={2.4} />
+              </span>
+              <span className="text-[15px] font-semibold">Te está llamando</span>
+              <span className="inline-flex h-7 items-center gap-2 rounded-full bg-white pr-3 pl-1 text-[13px] font-semibold text-ink">
+                <span className="grid size-5 place-items-center rounded-full text-[8.5px] font-bold text-white" style={{ background: TEAM_COLORS[1].solid }}>
+                  LG
+                </span>
+                Cliente tuyo
+              </span>
+            </div>
+            <div className="relative flex flex-wrap items-end justify-between gap-5 px-6 pt-5 pb-6">
               <div>
-                <p className="text-[24px] leading-tight font-semibold">Juan Carlos Restrepo</p>
-                <p className="mt-1 text-[16px] text-ink-soft figure">312 456 7890</p>
+                <p className="text-[34px] leading-[1.02] font-bold display">
+                  Juan Carlos
+                  <br />
+                  Restrepo
+                </p>
+                <p className="mt-2 text-[17px] text-white/75 figure">312 456 7890</p>
               </div>
-              <div className="text-right">
-                <p className="text-[12px] text-ink-muted">Laura le cotizó hace 3 días</p>
-                <p className="mb-1.5 text-[13.5px]">Kit de embrague, Mazda 3 2018</p>
+              <div className="rounded-lg bg-black/20 px-4 py-3.5">
+                <p className="text-[12px] font-medium text-white/70">Laura le cotizó hace 3 días</p>
+                <p className="mt-1 mb-2 text-[14px] font-semibold">Kit de embrague, Mazda 3 2018</p>
                 <PriceTag value={640000} size="lg" />
               </div>
             </div>
@@ -77,7 +96,7 @@ export default function LoginPage() {
             <Logo className="size-9" />
             <span className="text-[16px] font-semibold">Central de llamadas</span>
           </div>
-          <h2 className="text-[28px] font-semibold tracking-[-0.02em] wide">Entrar</h2>
+          <h2 className="text-[32px] font-bold display">Entrar</h2>
           <p className="mt-1.5 text-[14px] text-muted">Con el correo y la contraseña que te dio el administrador.</p>
 
           <div className="mt-8 space-y-5">

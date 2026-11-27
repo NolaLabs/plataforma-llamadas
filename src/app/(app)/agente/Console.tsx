@@ -28,7 +28,8 @@ import {
   Voicemail,
   X,
 } from "lucide-react";
-import { Avatar, Button, Chip, Dot, Empty, Input, PriceTag, Segmented, Spinner, cn } from "@/components/ui";
+import { Button, Chip, Dot, Empty, PriceTag, Segmented, Spinner, cn } from "@/components/ui";
+import { AgentAvatar, useMember, useMemberColor, useRefreshTeam } from "@/components/team";
 import { CustomerHistory, lastQuote } from "@/components/call/CustomerHistory";
 import { NoteForm } from "@/components/call/NoteForm";
 import { prettyPhone } from "@/lib/phone";
@@ -77,10 +78,16 @@ export default function Console() {
   const [dial, setDial] = useState("");
   const [flash, setFlash] = useState<string | null>(null);
   const statusRef = useRef<Status>("offline");
+  const refreshTeam = useRefreshTeam();
 
-  const heartbeat = useCallback(async (patch: { status?: Status; inCall?: boolean } = {}) => {
-    await fetch("/api/agent/heartbeat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
-  }, []);
+  const heartbeat = useCallback(
+    async (patch: { status?: Status; inCall?: boolean } = {}) => {
+      await fetch("/api/agent/heartbeat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+      // Si cambió algo, la barra del equipo lo muestra de una vez.
+      if (patch.status || patch.inCall !== undefined) refreshTeam();
+    },
+    [refreshTeam],
+  );
 
   const refresh = useCallback(async () => {
     const r = await fetch("/api/agent/summary", { cache: "no-store" });
@@ -369,10 +376,10 @@ function TopBar({
 }) {
   return (
     <header className="sticky top-14 z-20 border-b border-line bg-surface/90 backdrop-blur lg:top-0">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3.5 lg:px-8">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-4 lg:px-8">
         <div className="min-w-0">
-          <h1 className="text-[19px] font-semibold tracking-[-0.01em] wide">Consola</h1>
-          <p className="text-[12.5px] text-muted">{name ? `Hola, ${firstName(name)}` : "Cargando…"}</p>
+          <h1 className="text-[24px] leading-tight font-bold display">Consola</h1>
+          <p className="mt-0.5 text-[13px] text-muted">{name ? `Hola, ${firstName(name)}` : "Cargando…"}</p>
         </div>
         <PhoneIndicator state={phoneState} />
         <div className="ml-auto flex items-center gap-3">
@@ -437,20 +444,46 @@ function PhoneIndicator({ state }: { state: PhoneState }) {
 
 /* ── Llamada entrante ────────────────────────────────────────────────────────── */
 
-function ReasonChip({ reason, owner }: { reason: string | undefined; owner: string | null }) {
-  if (reason === "sticky")
+/** Ondas que salen del teléfono. Lentas mientras esperas, rápidas cuando suena. */
+function Radar({ fast, color, className }: { fast?: boolean; color: string; className?: string }) {
+  const step = fast ? 0.5 : 1.2;
+  return (
+    <div aria-hidden className={cn("pointer-events-none absolute", className)}>
+      {[0, 1, 2].map((i) => (
+        <span
+          key={i}
+          className={cn("absolute inset-0 rounded-full border-[1.5px]", fast ? "animate-radar-fast" : "animate-radar")}
+          style={{ borderColor: color, animationDelay: `${i * step}s` }}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** Por qué te suena: cliente tuyo, de otra persona o nuevo. Con el color de su dueño. */
+function ReasonChip({ reason, ownerId, ownerName, meName }: { reason: string | undefined; ownerId: string | null; ownerName: string | null; meName?: string }) {
+  const owner = useMemberColor(ownerId ?? ownerName);
+  const mine = useMember(ownerId ?? ownerName);
+  if (reason === "sticky" || reason === "sticky_busy")
     return (
-      <Chip tone="busy" solid>
+      <span className="inline-flex h-7 items-center gap-2 rounded-full bg-white pr-3 pl-1 text-[13px] font-semibold text-ink">
+        <AgentAvatar agent={ownerId} name={ownerName ?? meName} size={20} />
         Cliente tuyo
-      </Chip>
+      </span>
     );
   if (reason === "fallback")
     return (
-      <Chip tone="hold" solid>
-        {owner ? `Cliente de ${firstName(owner)}, que no contestó` : "Cliente de otro comercial"}
-      </Chip>
+      <span className="inline-flex h-7 items-center gap-2 rounded-full bg-white pr-3 pl-1 text-[13px] font-semibold text-ink">
+        {mine ? <AgentAvatar agent={mine.id} name={mine.name} size={20} /> : <span className="size-5 rounded-full" style={{ background: owner.solid }} />}
+        {ownerName ? `Cliente de ${firstName(ownerName)}, que no contestó` : "Cliente de otro comercial"}
+      </span>
     );
-  return <Chip solid>Cliente nuevo</Chip>;
+  return (
+    <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-white px-3 text-[13px] font-semibold text-ink">
+      <Sparkles className="size-3.5 text-hold" />
+      Cliente nuevo
+    </span>
+  );
 }
 
 function CallerIdentity({ name, phone, vehicle, big }: { name: string | null | undefined; phone: string; vehicle?: string | null; big?: boolean }) {
@@ -458,15 +491,15 @@ function CallerIdentity({ name, phone, vehicle, big }: { name: string | null | u
     <div className="min-w-0">
       {name ? (
         <>
-          <p className={cn("truncate font-semibold tracking-[-0.02em] text-white", big ? "text-[34px] leading-[1.1]" : "text-[26px] leading-tight")}>{name}</p>
-          <p className="mt-1 text-[19px] font-medium text-ink-soft figure">{prettyPhone(phone)}</p>
+          <p className={cn("font-bold text-balance text-white display", big ? "text-[40px] leading-[1.02] sm:text-[52px]" : "text-[32px] leading-[1.05] sm:text-[40px]")}>{name}</p>
+          <p className="mt-2 text-[20px] font-medium text-white/75 figure">{prettyPhone(phone)}</p>
         </>
       ) : (
-        <p className={cn("font-semibold text-white figure", big ? "text-[44px] leading-none" : "text-[32px] leading-none")}>{prettyPhone(phone)}</p>
+        <p className={cn("font-bold text-white figure", big ? "text-[44px] leading-none sm:text-[56px]" : "text-[36px] leading-none sm:text-[44px]")}>{prettyPhone(phone)}</p>
       )}
       {vehicle && (
-        <p className="mt-3 inline-flex items-center gap-2 text-[14px] text-ink-soft">
-          <Car className="size-4 text-ink-muted" />
+        <p className="mt-4 inline-flex items-center gap-2 rounded-full bg-black/15 px-3 py-1 text-[14px] font-medium text-white">
+          <Car className="size-4 text-white/70" />
           {vehicle}
         </p>
       )}
@@ -481,24 +514,25 @@ function quotedBy(by: string | null, iso: string) {
   return by ? `${firstName(by)} le cotizó ${rel}` : `Cotizado ${rel}`;
 }
 
+/** Lo último que se le cotizó: lo que hay que sostener en esta llamada. */
 function QuoteStrip({ lookup }: { lookup: Lookup | null }) {
-  if (!lookup) return <div className="h-[74px] animate-pulse rounded-md bg-white/[0.06]" />;
+  if (!lookup) return <div className="h-[92px] animate-pulse rounded-lg bg-black/15" />;
   const q = lastQuote(lookup.history);
   const prev = lookup.history.filter((h) => !["ringing", "answered", "queued"].includes(h.status)).length;
 
   if (!q)
     return (
-      <div className="rounded-md bg-white/[0.06] px-4 py-3 text-[13.5px] text-ink-soft">
-        {prev > 0 ? `Ha llamado ${prev} ${prev === 1 ? "vez" : "veces"} antes, sin precio anotado.` : "No hay cotizaciones anteriores para este número."}
+      <div className="rounded-lg bg-black/15 px-5 py-4 text-[14px] leading-relaxed text-white/80">
+        {prev > 0 ? `Ha llamado ${prev} ${prev === 1 ? "vez" : "veces"} antes, sin precio anotado.` : "Primera vez que llama: no hay precios anteriores."}
       </div>
     );
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-md bg-white/[0.06] px-4 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[12.5px] text-ink-muted">{quotedBy(q.by, q.created_at)}</p>
-        <p className="mt-0.5 truncate text-[15px] font-medium text-white">{q.part_requested ?? "Sin pieza anotada"}</p>
+    <div className="rounded-lg bg-black/20 px-5 py-4">
+      <p className="text-[12.5px] font-medium text-white/70">{quotedBy(q.by, q.created_at)}</p>
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <p className="min-w-0 text-[17px] font-semibold text-white">{q.part_requested ?? "Sin pieza anotada"}</p>
+        <PriceTag value={q.quoted_price!} size="lg" />
       </div>
-      <PriceTag value={q.quoted_price!} size="lg" />
     </div>
   );
 }
@@ -520,29 +554,35 @@ function IncomingCard({
   const reason = call.customParameters.get("reason");
   const c = lookup?.customer;
   return (
-    <section aria-live="assertive" aria-label="Llamada entrante" className="overflow-hidden rounded-xl bg-ink text-white shadow-float animate-enter">
-      <div className="flex flex-wrap items-center gap-3 border-b border-white/[0.07] px-6 py-4">
-        <span className="grid size-9 place-items-center rounded-full bg-go-bright text-ink animate-ring">
-          <PhoneIncoming className="size-[18px]" strokeWidth={2.2} />
+    <section
+      aria-live="assertive"
+      aria-label="Llamada entrante"
+      className="relative isolate overflow-hidden rounded-2xl text-white shadow-float animate-enter"
+      style={{ background: "radial-gradient(120% 140% at 100% 0%, #16b46a 0%, #0a8a4c 45%, #076b3a 100%)" }}
+    >
+      <Radar fast color="rgb(255 255 255 / 0.35)" className="-top-40 -right-40 size-[560px]" />
+      <div className="relative flex flex-wrap items-center gap-3 px-6 pt-5 sm:px-8">
+        <span className="grid size-10 place-items-center rounded-full bg-white text-go">
+          <PhoneIncoming className="size-5 animate-shake" strokeWidth={2.4} />
         </span>
-        <p className="text-[15px] font-semibold">Llamada entrante</p>
-        <ReasonChip reason={reason} owner={c?.agents?.name ?? null} />
-        <span className="ml-auto hidden text-[12.5px] text-ink-muted sm:block">Suena en tu computador</span>
+        <p className="text-[16px] font-semibold">Te está llamando</p>
+        <ReasonChip reason={reason} ownerId={c?.assigned_agent_id ?? null} ownerName={c?.agents?.name ?? null} />
       </div>
-      <div className="grid gap-6 px-6 pt-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-end">
+      <div className="relative grid gap-6 px-6 pt-6 pb-7 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
         <CallerIdentity name={c?.name} phone={phone} vehicle={c?.vehicle} big />
         <QuoteStrip lookup={lookup} />
       </div>
-      <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.07] bg-white/[0.03] px-6 py-4">
-        <Button variant="go" size="xl" onClick={onAccept} icon={<Phone className="size-5" />} className="min-w-44" autoFocus>
+      <div className="relative flex flex-wrap items-center gap-3 bg-black/15 px-6 py-4 sm:px-8">
+        <Button size="xl" onClick={onAccept} icon={<Phone className="size-5" />} className="min-w-48 bg-white font-semibold text-go hover:bg-go-soft" autoFocus>
           Contestar
         </Button>
         <Button variant="on-dark" size="xl" onClick={onHold} icon={<Hourglass className="size-[18px]" />} title="El cliente escucha tu mensaje de espera y queda en tu cola">
           Poner en espera
         </Button>
-        <Button variant="ghost" size="xl" onClick={onReject} className="text-[#ff9d99] hover:bg-stop/15 hover:text-[#ffb4b1]" icon={<X className="size-[18px]" />}>
+        <Button variant="ghost" size="xl" onClick={onReject} className="text-white/75 hover:bg-black/15 hover:text-white" icon={<X className="size-[18px]" />}>
           Rechazar
         </Button>
+        <span className="ml-auto hidden text-[13px] text-white/70 xl:block">Suena en tu computador</span>
       </div>
     </section>
   );
@@ -554,31 +594,38 @@ function ActiveCard({ session, lookup, muted, onMute, onHangup }: { session: Ses
   const now = useNow(1000);
   const c = lookup?.customer;
   const seconds = session.connectedAt ? Math.floor((now - session.connectedAt) / 1000) : 0;
+  const connected = !!session.connectedAt;
   return (
-    <section aria-label="Llamada en curso" className="overflow-hidden rounded-xl bg-ink text-white shadow-float animate-enter">
-      <div className="flex flex-wrap items-center gap-3 border-b border-white/[0.07] px-6 py-4">
-        <span className={cn("grid size-9 place-items-center rounded-full", session.connectedAt ? "bg-busy text-white" : "bg-white/10 text-white")}>
-          {session.direction === "outbound" ? <PhoneOutgoing className="size-[18px]" /> : <PhoneCallIcon className="size-[18px]" />}
+    <section
+      aria-label="Llamada en curso"
+      className="relative isolate overflow-hidden rounded-2xl text-white shadow-float animate-enter"
+      style={{ background: "radial-gradient(120% 140% at 100% 0%, #3d74ff 0%, #2353d6 45%, #1a3ea6 100%)" }}
+    >
+      {!connected && <Radar fast color="rgb(255 255 255 / 0.3)" className="-top-40 -right-40 size-[560px]" />}
+      <div className="relative flex flex-wrap items-center gap-3 px-6 pt-5 sm:px-8">
+        <span className="grid size-10 place-items-center rounded-full bg-white text-busy">
+          {session.direction === "outbound" ? <PhoneOutgoing className="size-5" strokeWidth={2.4} /> : <PhoneCallIcon className="size-5" strokeWidth={2.4} />}
         </span>
-        <p className="text-[15px] font-semibold">{session.connectedAt ? "En llamada" : session.direction === "outbound" ? "Llamando…" : "Conectando…"}</p>
+        <p className="text-[16px] font-semibold">{connected ? "En llamada" : session.direction === "outbound" ? "Llamando…" : "Conectando…"}</p>
         {muted && (
-          <Chip tone="hold" solid icon={<MicOff className="size-3" />}>
-            Micrófono silenciado
-          </Chip>
+          <span className="inline-flex h-7 items-center gap-1.5 rounded-full bg-hold px-3 text-[13px] font-semibold text-white">
+            <MicOff className="size-3.5" />
+            Te silenciaste
+          </span>
         )}
-        <span className="ml-auto text-[30px] leading-none font-semibold figure" aria-label="Duración de la llamada">
-          {session.connectedAt ? duration(Math.max(seconds, 1)) : "0:00"}
+        <span className="ml-auto text-[40px] leading-none font-bold sm:text-[52px] figure" aria-label="Duración de la llamada">
+          {connected ? duration(Math.max(seconds, 1)) : "0:00"}
         </span>
       </div>
-      <div className="grid gap-6 px-6 pt-6 pb-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:items-end">
+      <div className="relative grid gap-6 px-6 pt-4 pb-7 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:items-end">
         <CallerIdentity name={c?.name} phone={session.phone} vehicle={c?.vehicle} />
         <QuoteStrip lookup={lookup} />
       </div>
-      <div className="flex flex-wrap items-center gap-3 border-t border-white/[0.07] bg-white/[0.03] px-6 py-4">
+      <div className="relative flex flex-wrap items-center gap-3 bg-black/15 px-6 py-4 sm:px-8">
         <Button variant="on-dark" size="lg" onClick={onMute} icon={muted ? <Mic className="size-[18px]" /> : <MicOff className="size-[18px]" />} aria-pressed={muted}>
           {muted ? "Activar micrófono" : "Silenciar"}
         </Button>
-        <Button variant="stop" size="lg" onClick={onHangup} icon={<PhoneOff className="size-[18px]" />} className="ml-auto min-w-36">
+        <Button variant="stop" size="lg" onClick={onHangup} icon={<PhoneOff className="size-[18px]" />} className="ml-auto min-w-40 font-semibold">
           Colgar
         </Button>
       </div>
@@ -649,64 +696,76 @@ function Standby({
   const talk = today.reduce((s, c) => s + (["completed", "answered"].includes(c.status) ? (c.duration_seconds ?? 0) : 0), 0);
   const ready = phoneState === "ready";
   const live = ready && status === "available";
+  const paused = ready && status === "paused";
 
   return (
-    <div className="space-y-6">
-      <section className="relative overflow-hidden rounded-xl border border-line bg-surface shadow-lift">
-        <div className="flex flex-col gap-8 px-6 py-8 sm:px-10 sm:py-10 md:flex-row md:items-center">
-          <div className="relative grid size-28 shrink-0 place-items-center">
-            <span className={cn("absolute inset-0 rounded-full", live ? "bg-go-soft" : status === "paused" ? "bg-hold-soft" : "bg-ink/[0.05]")} />
-            <span className={cn("absolute inset-5 rounded-full", live ? "bg-go-bright/25 animate-breathe" : "bg-transparent")} />
-            <span className={cn("relative grid size-14 place-items-center rounded-full text-white", live ? "bg-go" : status === "paused" ? "bg-hold" : "bg-faint")}>
-              {!ready ? <Spinner className="size-6" /> : status === "paused" ? <Pause className="size-6" strokeWidth={2.4} /> : <Phone className="size-6" />}
-            </span>
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="text-[26px] leading-tight font-semibold tracking-[-0.015em] wide">
-              {!ready ? "Conectando tu teléfono" : status === "paused" ? "Estás en pausa" : "Estás disponible"}
-            </h2>
-            <p className="mt-2 max-w-[52ch] text-[14.5px] leading-relaxed text-muted">
-              {!ready
-                ? "En unos segundos queda listo para recibir llamadas en este computador."
-                : status === "paused"
-                  ? "No te entran clientes nuevos. Si un cliente tuyo llama, se pasa a otro comercial o queda por devolver, según los ajustes."
-                  : "Cuando entre una llamada suena aquí, y antes de contestar ves quién es y qué precio se le dio. Mantén esta pestaña abierta y la diadema puesta."}
-            </p>
-          </div>
-        </div>
-        <dl className="grid grid-cols-3 border-t border-line">
-          {[
-            ["Atendidas hoy", String(answered)],
-            ["Devueltas", String(outbound)],
-            ["Tiempo hablando", talk ? minutes(talk) : "0 min"],
-          ].map(([label, value], i) => (
-            <div key={label} className={cn("px-4 py-4 sm:px-10", i > 0 && "border-l border-line")}>
-              <dt className="text-[12.5px] text-muted">{label}</dt>
-              <dd className="mt-1 text-[19px] leading-none font-semibold whitespace-nowrap sm:text-[24px] figure">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </section>
+    <section className="relative isolate overflow-hidden rounded-2xl bg-ink text-white shadow-float">
+      {paused && <div className="hazard h-2.5" aria-hidden />}
 
-      <section className="rounded-lg border border-line bg-surface px-5 py-4 shadow-lift">
-        <form
-          className="flex flex-col gap-3 sm:flex-row sm:items-end"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onCall();
-          }}
+      <div className="relative flex items-start gap-6 px-6 pt-8 pb-8 sm:px-10 sm:pt-10">
+        <div className="min-w-0 flex-1">
+          <p className={cn("inline-flex items-center gap-2 text-[13px] font-medium", live ? "text-go-bright" : paused ? "text-[#f5b13d]" : "text-ink-muted")}>
+            {!ready ? <Spinner className="size-3.5" /> : <span className={cn("size-2 rounded-full", live ? "bg-go-bright animate-breathe" : "bg-[#f5b13d]")} />}
+            {!ready ? "Conectando el teléfono" : live ? "Recibiendo llamadas" : "Sin recibir llamadas nuevas"}
+          </p>
+          <h2 className="mt-3 text-[44px] leading-[0.95] font-bold sm:text-[64px] display">{!ready ? "Un momento…" : paused ? "En pausa" : "Disponible"}</h2>
+          <p className="mt-4 max-w-[46ch] text-[15px] leading-relaxed text-white/70">
+            {!ready
+              ? "En unos segundos queda listo para recibir llamadas en este computador."
+              : paused
+                ? "No te entran clientes nuevos. Si un cliente tuyo llama, pasa a otra persona o queda por devolver, según los ajustes."
+                : "Cuando entre una llamada suena aquí, y antes de contestar ves quién es y qué precio se le dio. Deja esta pestaña abierta y la diadema puesta."}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "relative mt-2 hidden size-24 shrink-0 place-items-center rounded-full sm:grid",
+            live ? "bg-go-bright text-ink" : paused ? "bg-[#f5b13d] text-ink" : "bg-ink-3 text-ink-soft",
+          )}
+          aria-hidden
         >
-          <label className="flex-1">
-            <span className="mb-1.5 block text-[13px] font-medium">Llamar a un número</span>
-            <Input value={dial} onChange={(e) => setDial(e.target.value)} placeholder="312 123 4567" inputMode="tel" className="text-[16px] figure" />
-          </label>
-          <Button type="submit" variant="primary" disabled={!dial.trim() || !ready} icon={<PhoneOutgoing className="size-4" />}>
-            Llamar
-          </Button>
-        </form>
-        <p className="mt-2 text-[12.5px] text-muted">El cliente ve el número de la empresa, no el tuyo.</p>
-      </section>
-    </div>
+          {live && <Radar color="rgb(18 183 106 / 0.6)" className="top-1/2 left-1/2 -z-10 size-[440px] -translate-x-1/2 -translate-y-1/2" />}
+          {!ready ? <Spinner className="size-8" /> : paused ? <Pause className="size-10" strokeWidth={2.4} /> : <Phone className="size-10" strokeWidth={2} />}
+        </span>
+      </div>
+
+      <dl className="relative grid grid-cols-3 border-t border-white/10">
+        {[
+          ["Atendidas hoy", String(answered)],
+          ["Devueltas", String(outbound)],
+          ["Hablando", talk ? minutes(talk) : "0 min"],
+        ].map(([label, value], i) => (
+          <div key={label} className={cn("px-4 py-5 sm:px-10", i > 0 && "border-l border-white/10")}>
+            <dt className="text-[12.5px] text-white/60">{label}</dt>
+            <dd className="mt-1.5 text-[19px] leading-none font-bold whitespace-nowrap sm:text-[34px] figure">{value}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <form
+        className="relative flex flex-col gap-3 border-t border-white/10 bg-black/20 px-6 py-4 sm:flex-row sm:items-center sm:px-10"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onCall();
+        }}
+      >
+        <label className="flex min-w-0 flex-1 items-center gap-3">
+          <PhoneOutgoing className="size-[18px] shrink-0 text-white/50" />
+          <span className="sr-only">Llamar a un número</span>
+          <input
+            value={dial}
+            onChange={(e) => setDial(e.target.value)}
+            placeholder="Llamar a un número"
+            inputMode="tel"
+            className="h-11 w-full min-w-0 rounded-md border border-white/10 bg-white/[0.06] px-3.5 text-[17px] text-white placeholder:text-[15px] placeholder:text-white/45 focus:border-white/40 focus:outline-none figure"
+          />
+        </label>
+        <Button type="submit" size="lg" disabled={!dial.trim() || !ready} className="bg-white text-ink hover:bg-white/90 disabled:bg-white/20 disabled:text-white/50">
+          Llamar
+        </Button>
+        <p className="text-[12.5px] text-white/50 sm:hidden">El cliente ve el número de la empresa, no el tuyo.</p>
+      </form>
+    </section>
   );
 }
 
@@ -805,13 +864,18 @@ function CallbacksPanel({
               <li key={c.id} className="px-5 py-3.5">
                 {firstLater && <p className="-mx-5 -mt-3.5 mb-3.5 border-b border-line bg-sunken px-5 py-2 text-[12.5px] font-medium text-muted">Programadas para después</p>}
                 <div className="flex items-start gap-3">
-                  <Avatar name={c.customers.name ?? "#"} size={32} />
+                  <span
+                    className={cn(
+                      "grid size-8 shrink-0 place-items-center rounded-md",
+                      r.tone === "stop" ? "bg-stop-soft text-stop" : r.tone === "hold" ? "bg-hold-soft text-hold-ink" : "bg-busy-soft text-busy",
+                    )}
+                    aria-hidden
+                  >
+                    <Icon className="size-4" />
+                  </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[14px] font-medium">{c.customers.name ?? prettyPhone(c.customers.phone_e164)}</p>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] text-muted">
-                      <Icon className={cn("size-3.5", r.tone === "stop" ? "text-stop" : r.tone === "hold" ? "text-hold" : "text-busy")} />
-                      {r.label}
-                    </p>
+                    <p className="mt-0.5 text-[12.5px] text-muted">{r.label}</p>
                     <p className={cn("text-[12.5px]", future ? "text-busy-ink" : "text-muted")}>
                       {future
                         ? `Para el ${new Date(c.due_at).toLocaleString("es-CO", { timeZone: "America/Bogota", weekday: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}`
@@ -823,7 +887,7 @@ function CallbacksPanel({
                 </div>
                 {c.calls?.voicemail_url && <VoicemailPlayer src={voicemailSrc(c.calls.voicemail_url)} />}
                 <div className="mt-2.5 flex gap-2 pl-11">
-                  <Button size="sm" variant="primary" disabled={disabled} onClick={() => onCall(c.customers.phone_e164, c.id)} icon={<PhoneOutgoing className="size-3.5" />}>
+                  <Button size="sm" variant={future ? "secondary" : "primary"} disabled={disabled} onClick={() => onCall(c.customers.phone_e164, c.id)} icon={<PhoneOutgoing className="size-3.5" />}>
                     Devolver
                   </Button>
                   <Button size="sm" variant="ghost" onClick={() => onMark(c.id, "hecho")} icon={<Check className="size-3.5" />}>

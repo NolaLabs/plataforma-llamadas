@@ -7,8 +7,9 @@ import { ArrowLeft, Car, Check, PhoneMissed, PhoneOutgoing, Search, UserRoundX, 
 import { PageHeader } from "@/components/shell/PageHeader";
 import { useMe } from "@/components/shell/Shell";
 import { CustomerHistory, lastQuote } from "@/components/call/CustomerHistory";
-import { Avatar, Button, Chip, Empty, Input, PriceTag, Segmented, Select, Skeleton, Spinner, cn } from "@/components/ui";
-import { firstName, when } from "@/lib/format";
+import { Button, Chip, Empty, Input, PriceTag, Segmented, Select, Skeleton, Spinner, cn } from "@/components/ui";
+import { AgentAvatar, CustomerAvatar, OwnerChip, useMemberColor } from "@/components/team";
+import { when } from "@/lib/format";
 import { prettyPhone } from "@/lib/phone";
 import { api, type CustomerListItem, type Lookup } from "@/lib/types";
 
@@ -57,6 +58,9 @@ export default function CustomersPage() {
         const hit = r.customers.find((c) => c.phone_e164 === preselect);
         if (hit) setSelected(hit.id);
         setPreselect(null);
+      } else if (window.innerWidth >= 1024) {
+        // En escritorio la ficha nunca queda vacía: se abre el cliente más reciente.
+        setSelected((cur) => (cur && r.customers.some((c) => c.id === cur) ? cur : (r.customers[0]?.id ?? null)));
       }
     });
   }, [load, preselect]);
@@ -156,9 +160,9 @@ function CustomerRow({ c, active, onSelect }: { c: CustomerListItem; active: boo
       type="button"
       onClick={onSelect}
       aria-current={active ? "true" : undefined}
-      className={cn("flex w-full gap-3 rounded-md px-3 py-3 text-left transition-colors", active ? "bg-busy-soft" : "hover:bg-sunken")}
+      className={cn("flex w-full gap-3 rounded-lg px-3 py-3 text-left transition-colors", active ? "bg-surface shadow-lift ring-1 ring-line-strong" : "hover:bg-ink/[0.035]")}
     >
-      <Avatar name={c.name ?? "#"} size={40} tone={active ? "busy" : "neutral"} />
+      <CustomerAvatar owner={c.assigned_agent_id} name={c.name} size={40} strong={active} />
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span className="truncate text-[14px] font-medium">{c.name ?? <span className="figure">{prettyPhone(c.phone_e164)}</span>}</span>
@@ -167,10 +171,7 @@ function CustomerRow({ c, active, onSelect }: { c: CustomerListItem; active: boo
         <span className="mt-0.5 block truncate text-[13px] text-muted">{c.vehicle ?? (c.name ? prettyPhone(c.phone_e164) : "Sin datos todavía")}</span>
         <span className="mt-2 flex items-center gap-2">
           {c.agent_name ? (
-            <span className="inline-flex items-center gap-1.5 text-[12.5px] text-ink/80">
-              <Avatar name={c.agent_name} size={18} />
-              {firstName(c.agent_name)}
-            </span>
+            <OwnerChip agent={c.assigned_agent_id} name={c.agent_name} />
           ) : (
             <Chip tone="stop">Sin comercial</Chip>
           )}
@@ -212,6 +213,7 @@ function CustomerDetail({
   }, [item.phone_e164]);
 
   useEffect(loadLookup, [loadLookup]);
+  const owner = useMemberColor(item.assigned_agent_id);
 
   const quote = lookup ? lastQuote(lookup.history) : null;
   const changed = agentId !== (item.assigned_agent_id ?? "");
@@ -234,12 +236,12 @@ function CustomerDetail({
         Clientes
       </button>
 
-      <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-lift animate-enter">
-        <div className="flex flex-wrap items-start gap-5 px-6 pt-6 pb-5">
-          <Avatar name={item.name ?? "#"} size={56} tone="dark" />
+      <section className="overflow-hidden rounded-2xl border border-line bg-surface shadow-lift animate-enter">
+        <div className="flex flex-wrap items-start gap-5 px-6 pt-7 pb-6" style={{ background: `linear-gradient(180deg, ${owner.soft} 0%, transparent 100%)` }}>
+          <CustomerAvatar owner={item.assigned_agent_id} name={item.name} size={64} strong />
           <div className="min-w-0 flex-1">
-            <h2 className="text-[24px] leading-tight font-semibold tracking-[-0.015em]">{item.name ?? <span className="figure">{prettyPhone(item.phone_e164)}</span>}</h2>
-            {item.name && <p className="mt-1 text-[16px] text-muted figure">{prettyPhone(item.phone_e164)}</p>}
+            <h2 className="text-[30px] leading-[1.05] font-bold text-balance display">{item.name ?? <span className="figure">{prettyPhone(item.phone_e164)}</span>}</h2>
+            {item.name && <p className="mt-1.5 text-[17px] text-muted figure">{prettyPhone(item.phone_e164)}</p>}
             {(lookup?.customer?.vehicle ?? item.vehicle) && (
               <p className="mt-2 inline-flex items-center gap-2 text-[13.5px] text-ink/80">
                 <Car className="size-4 text-faint" />
@@ -275,10 +277,10 @@ function CustomerDetail({
         </dl>
       </section>
 
-      <section className="rounded-lg border border-line bg-surface px-6 py-5 shadow-lift">
+      <section className="rounded-xl border border-line bg-surface px-6 py-5 shadow-lift">
         <div className="flex flex-wrap items-end gap-4">
           <div className="min-w-0 flex-1">
-            <h3 className="text-[15px] font-semibold">Comercial asignado</h3>
+            <h3 className="text-[17px] font-bold display">Comercial asignado</h3>
             <p className="mt-0.5 max-w-[60ch] text-[13px] text-muted">
               Cuando este cliente vuelva a llamar, le suena primero a esta persona. Así recibe siempre la misma atención y el mismo precio.
             </p>
@@ -307,7 +309,7 @@ function CustomerDetail({
             </div>
           ) : item.agent_name ? (
             <span className="inline-flex items-center gap-2 text-[14px] font-medium">
-              <Avatar name={item.agent_name} size={26} />
+              <AgentAvatar agent={item.assigned_agent_id} name={item.agent_name} size={28} />
               {item.agent_name}
             </span>
           ) : (
@@ -318,9 +320,9 @@ function CustomerDetail({
         </div>
       </section>
 
-      <section className="rounded-lg border border-line bg-surface shadow-lift">
+      <section className="rounded-xl border border-line bg-surface shadow-lift">
         <header className="border-b border-line px-6 py-4">
-          <h3 className="text-[15px] font-semibold">Historial</h3>
+          <h3 className="text-[17px] font-bold display">Historial</h3>
           <p className="text-[12.5px] text-muted">Las últimas 15 llamadas, de la más reciente a la más antigua</p>
         </header>
         <div className="px-6 py-5">

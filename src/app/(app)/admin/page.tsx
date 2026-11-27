@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, PhoneIncoming, PhoneMissed, PhoneOutgoing, Voicemail } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { DistributionBars, HourColumns, type HourBucket } from "@/components/charts";
-import { Avatar, Button, Chip, Dot, Empty, IconButton, Panel, Segmented, Skeleton, cn } from "@/components/ui";
+import { DistributionBars, Gauge, HourColumns, type HourBucket } from "@/components/charts";
+import { Button, Chip, Dot, Empty, IconButton, Panel, Segmented, Skeleton, cn } from "@/components/ui";
+import { AgentAvatar, OwnerChip } from "@/components/team";
 import { clock, dayKey, dayLabel, dayRange, duration, firstName, fullDate, minutes, shiftDay, TZ, when } from "@/lib/format";
 import { CALLBACK_REASON, PRESENCE, ROUTING_REASON, callStatus, presenceOf } from "@/lib/labels";
 import { prettyPhone } from "@/lib/phone";
@@ -112,9 +113,13 @@ export default function AdminPage() {
       {err && <p className="mx-4 mt-4 rounded-md bg-stop-soft px-4 py-3 text-[13.5px] text-stop-ink lg:mx-8">{err}</p>}
 
       <main className="space-y-6 px-4 py-6 lg:px-8">
-        {/* Reparto: el problema que resuelve la plataforma */}
-        <section className="overflow-hidden rounded-xl border border-line bg-surface shadow-lift">
-          <div className="grid grid-cols-2 gap-px border-b border-line bg-line xl:grid-cols-4">
+        {/* El día en una mirada: cómo va el reparto y si se cumple lo de "mismo comercial" */}
+        <section className="relative isolate overflow-hidden rounded-2xl bg-ink text-white shadow-float">
+          <div className="grid gap-8 px-6 pt-8 pb-7 sm:px-10 lg:grid-cols-[minmax(0,1fr)_300px] lg:items-center">
+            <Headline view={view} metric={metric} isToday={isToday} />
+            <SameAgent view={view} />
+          </div>
+          <div className="grid grid-cols-2 border-t border-white/10 xl:grid-cols-4">
             <Figure label="Entraron" value={view?.inbound.length} note={isToday ? "llamadas hoy" : "llamadas"} />
             <Figure label="Contestadas" value={view?.answered.length} note={view && view.inbound.length ? `${Math.round((view.answered.length / view.inbound.length) * 100)} % de las que entraron` : undefined} />
             <Figure label="Perdidas o con mensaje" value={view?.lost.length} note="quedan como llamada por devolver" tone={view && view.lost.length > 0 ? "stop" : undefined} />
@@ -125,56 +130,40 @@ export default function AdminPage() {
               tone={view && view.due.length > 0 ? "hold" : undefined}
             />
           </div>
-          <div className="grid gap-8 px-6 py-6 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)] lg:px-8">
-            <div className="flex flex-col">
-              <Headline view={view} metric={metric} isToday={isToday} />
-              {view && view.returning > 0 && (
-                <div className="mt-6 rounded-lg bg-sunken px-5 py-4">
-                  <p className="text-[13px] text-muted">De los {view.returning} clientes que volvieron a llamar</p>
-                  <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                    <span className="text-[30px] leading-none font-semibold whitespace-nowrap figure">{view.returningAnswered ? Math.round((view.sameAgent / view.returningAnswered) * 100) : 0}&nbsp;%</span>
-                    <span className="text-[13.5px] text-ink/80">los atendió su mismo comercial</span>
-                  </p>
-                  <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
-                    {view.sameAgent >= view.returningAnswered
-                      ? "Ninguno tuvo que pasar a otra persona."
-                      : `${view.returningAnswered - view.sameAgent} los tomó otra persona porque su comercial no estaba o no contestó.`}
-                  </p>
-                </div>
-              )}
-              <p className="mt-auto hidden pt-6 text-[12.5px] leading-relaxed text-faint lg:block">
-                La línea vertical marca lo que le tocaría a cada uno si se repartiera exactamente igual entre quienes trabajaron.
-              </p>
-            </div>
+        </section>
+
+        {/* Reparto: el problema que resuelve la plataforma */}
+        <section className="rounded-2xl border border-line bg-surface px-5 pt-6 pb-5 shadow-lift sm:px-8">
+          <div className="mb-9 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-[15px] font-semibold">{metric === "answered" ? "Llamadas atendidas por comercial" : "Clientes nuevos que quedaron con cada comercial"}</h2>
-                <Segmented
-                  size="sm"
-                  label="Qué contar"
-                  value={metric}
-                  onChange={setMetric}
-                  options={[
-                    { value: "answered", label: "Atendidas" },
-                    { value: "new", label: "Clientes nuevos" },
-                  ]}
-                />
-              </div>
-              {view ? (
-                <DistributionBars
-                  rows={view.rows}
-                  unit={metric === "answered" ? ["llamada atendida", "llamadas atendidas"] : ["cliente nuevo", "clientes nuevos"]}
-                  emptyText={isToday ? "Todavía no se ha atendido ninguna llamada hoy." : "Ese día no se atendieron llamadas."}
-                />
-              ) : (
-                <div className="space-y-4">
-                  {[0, 1, 2, 3, 4].map((i) => (
-                    <Skeleton key={i} className="h-7" />
-                  ))}
-                </div>
-              )}
+              <h2 className="text-[20px] font-bold display">{metric === "answered" ? "Llamadas atendidas por comercial" : "Clientes nuevos que quedaron con cada comercial"}</h2>
+              <p className="mt-1 text-[13px] text-muted">La línea marca lo que le tocaría a cada uno si se repartiera igual entre quienes trabajaron.</p>
             </div>
+            <Segmented
+              size="sm"
+              label="Qué contar"
+              value={metric}
+              onChange={setMetric}
+              options={[
+                { value: "answered", label: "Atendidas" },
+                { value: "new", label: "Clientes nuevos" },
+              ]}
+            />
           </div>
+          {view ? (
+            <DistributionBars
+              key={`${day}-${metric}`}
+              rows={view.rows}
+              unit={metric === "answered" ? ["llamada atendida", "llamadas atendidas"] : ["cliente nuevo", "clientes nuevos"]}
+              emptyText={isToday ? "Todavía no se ha atendido ninguna llamada hoy." : "Ese día no se atendieron llamadas."}
+            />
+          ) : (
+            <div className="space-y-4">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <Skeleton key={i} className="h-9" />
+              ))}
+            </div>
+          )}
         </section>
 
         <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
@@ -214,7 +203,16 @@ export default function AdminPage() {
                         <span className="block truncate text-[13.5px] font-medium">{c.customers?.name ?? prettyPhone(c.customers?.phone_e164)}</span>
                         <span className="block truncate text-[12px] text-muted">{c.direction === "outbound" ? "Devolución" : (ROUTING_REASON[c.routing_reason ?? ""] ?? "Entrante")}</span>
                       </span>
-                      <span className="hidden w-28 truncate text-[13px] text-muted sm:block">{c.agents?.name ? firstName(c.agents.name) : "—"}</span>
+                      <span className="hidden w-28 items-center gap-2 truncate text-[13px] sm:flex">
+                        {c.agents?.name ? (
+                          <>
+                            <AgentAvatar agent={c.agent_id} name={c.agents.name} size={20} />
+                            {firstName(c.agents.name)}
+                          </>
+                        ) : (
+                          <span className="text-faint">Nadie</span>
+                        )}
+                      </span>
                       {ANSWERED.includes(c.status) ? (
                         <span className="w-14 text-right text-[12.5px] text-muted tnum">{duration(c.duration_seconds)}</span>
                       ) : (
@@ -250,14 +248,7 @@ export default function AdminPage() {
                             : `${r.label}, ${when(c.created_at)}`}
                         </span>
                       </span>
-                      {c.agents ? (
-                        <span className="inline-flex items-center gap-1.5 text-[13px]">
-                          <Avatar name={c.agents.name} size={22} />
-                          {firstName(c.agents.name)}
-                        </span>
-                      ) : (
-                        <Chip tone="stop">Sin comercial</Chip>
-                      )}
+                      {c.agents ? <OwnerChip agent={c.agent_id} name={c.agents.name} /> : <Chip tone="stop">Sin comercial</Chip>}
                     </li>
                   );
                 })}
@@ -287,13 +278,38 @@ function LiveNote({ updated }: { updated: number | null }) {
 
 function Figure({ label, value, note, tone }: { label: string; value: number | undefined; note?: string; tone?: "stop" | "hold" }) {
   return (
-    <div className="bg-surface px-4 py-4 sm:px-6 sm:py-5 lg:px-8">
-      <p className="flex items-center gap-2 text-[13px] text-muted">
-        {tone && <span className={cn("size-2 rounded-full", tone === "stop" ? "bg-stop" : "bg-hold")} aria-hidden />}
+    <div className="border-white/10 px-5 py-5 sm:px-10 [&:nth-child(even)]:border-l xl:[&:not(:first-child)]:border-l [&:nth-child(n+3)]:border-t xl:[&:nth-child(n+3)]:border-t-0">
+      <p className="flex items-center gap-2 text-[13px] text-white/60">
+        {tone && <span className={cn("size-2 rounded-full", tone === "stop" ? "bg-[#ff6b66]" : "bg-[#f5b13d]")} aria-hidden />}
         {label}
       </p>
-      {value == null ? <Skeleton className="mt-2 h-9 w-16" /> : <p className="mt-1.5 text-[30px] leading-none font-semibold tracking-[-0.02em] sm:text-[38px] figure">{value}</p>}
-      {note && <p className="mt-2 text-[12.5px] text-muted">{note}</p>}
+      {value == null ? <Skeleton className="mt-2 h-10 w-16 bg-white/10" /> : <p className="mt-2 text-[34px] leading-none font-bold sm:text-[46px] figure">{value}</p>}
+      {note && <p className="mt-2 text-[12.5px] text-white/55">{note}</p>}
+    </div>
+  );
+}
+
+/** El tacómetro: de los clientes que volvieron a llamar, cuántos los atendió su mismo comercial. */
+function SameAgent({ view }: { view: { returning: number; sameAgent: number; returningAnswered: number } | null }) {
+  if (!view) return <Skeleton className="h-40 bg-white/10" />;
+  if (view.returning === 0)
+    return (
+      <div className="rounded-xl bg-white/[0.05] px-5 py-5 text-[13.5px] leading-relaxed text-white/65">
+        Cuando un cliente vuelva a llamar, aquí verás si lo atendió su mismo comercial.
+      </div>
+    );
+  const pct = view.returningAnswered ? Math.round((view.sameAgent / view.returningAnswered) * 100) : 0;
+  const other = view.returningAnswered - view.sameAgent;
+  return (
+    <div className="flex flex-col items-center text-center">
+      <Gauge value={pct} label="los atendió su mismo comercial" />
+      <p className="-mt-1 text-[40px] leading-none font-bold figure">{pct}&nbsp;%</p>
+      <p className="mt-2 text-[13.5px] text-white/80">
+        de los {view.returning} clientes que volvieron
+        <br />
+        los atendió su mismo comercial
+      </p>
+      <p className="mt-1.5 text-[12.5px] text-white/50">{other > 0 ? `${other} pasaron a otra persona` : "Ninguno pasó a otra persona"}</p>
     </div>
   );
 }
@@ -303,11 +319,11 @@ function Headline({
   metric,
   isToday,
 }: {
-  view: { rows: { name: string; value: number; presence: string }[]; inbound: unknown[] } | null;
+  view: { rows: { id: string; name: string; value: number; presence: string }[]; inbound: unknown[] } | null;
   metric: "answered" | "new";
   isToday: boolean;
 }) {
-  if (!view) return <Skeleton className="h-40" />;
+  if (!view) return <Skeleton className="h-40 bg-white/10" />;
   const worked = view.rows.filter((r) => r.value > 0);
   const total = view.rows.reduce((s, r) => s + r.value, 0);
   const top = worked[0];
@@ -323,7 +339,7 @@ function Headline({
     body = isToday ? "Cuando entren, aquí verás cómo se reparten entre el equipo." : "Elige otro día para ver cómo se repartieron.";
   } else if (unbalanced) {
     title = `${firstName(top.name)} se lleva el ${share} % ${what}`;
-    body = "El reparto no va parejo. Revisa en la tabla del equipo si los demás están conectados y disponibles para recibir.";
+    body = "Revisa en la tabla del equipo si los demás están conectados y disponibles para recibir.";
   } else {
     title = "El reparto va parejo";
     body =
@@ -334,8 +350,11 @@ function Headline({
 
   return (
     <div>
-      <h2 className="text-[24px] leading-[1.2] font-semibold tracking-[-0.015em] text-balance wide">{title}</h2>
-      <p className="mt-3 max-w-[40ch] text-[14px] leading-relaxed text-muted">{body}</p>
+      <div className="flex items-start gap-4">
+        {unbalanced && <AgentAvatar agent={top.id} name={top.name} size={56} className="mt-1 hidden sm:inline-flex" />}
+        <h2 className="max-w-[18ch] text-[34px] leading-[1.02] font-bold text-balance sm:text-[48px] display">{title}</h2>
+      </div>
+      <p className="mt-4 max-w-[52ch] text-[15px] leading-relaxed text-white/70">{body}</p>
     </div>
   );
 }
@@ -372,12 +391,7 @@ function TeamTable({ data, dueByAgent }: { data: Overview | null; dueByAgent?: M
                   <tr key={s.id} className="border-b border-line last:border-0">
                     <td className="py-2.5 pr-3 pl-5">
                       <span className="flex items-center gap-2.5">
-                        <span className="relative">
-                          <Avatar name={s.name} size={30} />
-                          <span className="absolute -right-0.5 -bottom-0.5 flex">
-                            <Dot tone={p.tone} />
-                          </span>
-                        </span>
+                        <AgentAvatar agent={s.id} name={s.name} size={32} presence />
                         <span className="leading-tight">
                           <span className="block font-medium">{s.name}</span>
                           <span className="block text-[12px] text-muted">{p.label}</span>

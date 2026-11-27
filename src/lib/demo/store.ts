@@ -96,6 +96,8 @@ interface Store {
   settings: SettingsRow;
   /** Presencia fija de los demás comerciales (el de la sesión la maneja su consola). */
   presence: Record<string, "available" | "in_call" | "paused" | "offline">;
+  /** Último latido de las consolas abiertas en la demostración (como last_seen_at). */
+  seen?: Record<string, number>;
   seq: number;
 }
 
@@ -430,6 +432,7 @@ function store(): Store {
   if (!G.__callCenterDemo) G.__callCenterDemo = build(new Date());
   const s = G.__callCenterDemo;
   expireQueue(s);
+  expireStale(s);
   return s;
 }
 
@@ -451,6 +454,33 @@ function expireQueue(s: Store) {
       c.voicemail_url = "/api/demo/buzon";
       addCallback(s, c.customer_id, c.agent_id, c.id, "voicemail");
     }
+  }
+}
+
+/**
+ * Llamadas que quedaron colgadas porque se cerró la pestaña de la demostración: igual que en la
+ * vida real, la que timbró sin respuesta queda perdida y la que estaba en curso termina.
+ */
+function expireStale(s: Store) {
+  const now = Date.now();
+  for (const c of s.calls) {
+    const age = now - new Date(c.started_at).getTime();
+    if (c.status === "ringing" && age > s.settings.ring_timeout_s * 3000) {
+      c.status = "missed";
+      c.ended_at = new Date(new Date(c.started_at).getTime() + s.settings.ring_timeout_s * 1000).toISOString();
+      c.duration_seconds = 0;
+      if (c.direction === "inbound") addCallback(s, c.customer_id, c.agent_id, c.id, "missed");
+    } else if (c.status === "answered" && (age > 20 * 60_000 || (c.agent_id && s.seen?.[c.agent_id] && now - s.seen[c.agent_id] > s.settings.presence_ttl_s * 1000))) {
+      // Se cerró la consola en plena llamada: termina en el último latido de esa consola.
+      const end = Math.min(now, (c.agent_id && s.seen?.[c.agent_id]) || now);
+      c.status = "completed";
+      c.duration_seconds = Math.max(30, Math.round((end - new Date(c.started_at).getTime()) / 1000));
+      c.ended_at = new Date(end).toISOString();
+    }
+  }
+  // Una consola cerrada deja de latir: pasado un minuto el comercial queda desconectado.
+  for (const [id, at] of Object.entries(s.seen ?? {})) {
+    if (now - at > s.settings.presence_ttl_s * 1000 && s.presence[id] !== "offline") s.presence[id] = "offline";
   }
 }
 
@@ -490,6 +520,7 @@ export function demoHeartbeat(agentId: string, patch: { status?: "available" | "
   if (patch.inCall === true) next = "in_call";
   if (patch.inCall === false && next === "in_call") next = patch.status === "paused" ? "paused" : "available";
   s.presence[agentId] = next;
+  s.seen = { ...(s.seen ?? {}), [agentId]: Date.now() };
 }
 
 /* ── Consultas con la forma de las rutas reales ────────────────────────────── */

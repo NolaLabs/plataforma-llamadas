@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, CalendarClock, Check, Megaphone, MessageSquareText, Phone, PhoneForwarded, Shuffle, Timer, Voicemail } from "lucide-react";
 import { PageHeader } from "@/components/shell/PageHeader";
-import { Avatar, Button, Chip, Field, Input, Skeleton, Spinner, Textarea, cn } from "@/components/ui";
+import { Button, Chip, Field, Input, Skeleton, Spinner, Textarea, cn } from "@/components/ui";
+import { AgentAvatar } from "@/components/team";
 import { firstName } from "@/lib/format";
 import { prettyPhone } from "@/lib/phone";
 import { WEEKDAYS } from "@/lib/labels";
@@ -340,7 +341,7 @@ function HoldMessage({ agent, onSaved }: { agent: SettingsData["agents"][number]
   return (
     <div className="rounded-lg border border-line bg-surface p-4 shadow-lift">
       <div className="mb-2.5 flex items-center gap-2.5">
-        <Avatar name={agent.name} size={28} />
+        <AgentAvatar agent={agent.id} name={agent.name} size={32} />
         <span className="text-[14px] font-medium">{agent.name}</span>
         {!agent.hold_message && <span className="text-[12.5px] text-muted">usa el mensaje de siempre</span>}
         <span className="ml-auto">

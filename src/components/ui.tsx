@@ -203,11 +203,11 @@ export function Panel({
   as?: "section" | "div" | "aside";
 }) {
   return (
-    <As className={cn("rounded-lg border border-line bg-surface shadow-lift", className)}>
+    <As className={cn("rounded-xl border border-line bg-surface shadow-lift", className)}>
       {(title || action) && (
-        <header className="flex items-start justify-between gap-3 px-5 pt-4">
+        <header className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="min-w-0">
-            {title && <h2 className="text-[15px] font-semibold tracking-[-0.005em]">{title}</h2>}
+            {title && <h2 className="text-[17px] font-bold display">{title}</h2>}
             {description && <p className="mt-0.5 text-[13px] text-muted">{description}</p>}
           </div>
           {action}

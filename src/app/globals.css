@@ -60,6 +60,9 @@
   --animate-breathe: breathe 3.2s ease-in-out infinite;
   --animate-enter: enter 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
   --animate-slide-in: slide-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-radar: radar 3.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite both;
+  --animate-radar-fast: radar 1.5s cubic-bezier(0.2, 0.6, 0.3, 1) infinite both;
+  --animate-shake: shake 1.3s ease-in-out infinite;
 
   @keyframes ring {
     0% { box-shadow: 0 0 0 0 rgb(18 183 106 / 0.55); }
@@ -73,6 +76,17 @@
   @keyframes enter {
     from { opacity: 0; transform: translateY(6px) scale(0.99); }
     to { opacity: 1; transform: none; }
+  }
+  /* Ondas que salen del teléfono: lentas esperando, rápidas cuando suena */
+  @keyframes radar {
+    0% { transform: scale(0.35); opacity: 0.55; }
+    100% { transform: scale(1); opacity: 0; }
+  }
+  /* El auricular "timbra" */
+  @keyframes shake {
+    0%, 50%, 100% { transform: rotate(0); }
+    5%, 15%, 25%, 35% { transform: rotate(-14deg); }
+    10%, 20%, 30%, 40% { transform: rotate(14deg); }
   }
   @keyframes slide-in {
     from { opacity: 0; transform: translateX(24px); }
@@ -117,6 +131,15 @@
     font-variation-settings: "wdth" 118;
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
+  }
+  /* Titulares: el ancho expandido de Archivo, con peso. */
+  .display {
+    font-variation-settings: "wdth" 125;
+    letter-spacing: -0.02em;
+  }
+  /* Franjas de "pausa", como la cinta de un taller. */
+  .hazard {
+    background-image: repeating-linear-gradient(-45deg, var(--color-hold) 0 10px, var(--color-ink) 10px 20px);
   }
   .wide {
     font-variation-settings: "wdth" 112;

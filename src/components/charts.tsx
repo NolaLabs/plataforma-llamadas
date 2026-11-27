@@ -5,12 +5,16 @@
  * etiquetas selectivas y un tooltip por barra.
  * Colores validados con dataviz/scripts/validate_palette.js: atendidas #3a6df0, perdidas #e0524c.
  */
-import { useState } from "react";
-import { Dot, cn } from "@/components/ui";
+import { useEffect, useState } from "react";
+import { TriangleAlert } from "lucide-react";
+import { cn } from "@/components/ui";
+import { AgentAvatar, useTeam } from "@/components/team";
 import { PRESENCE, type Presence } from "@/lib/labels";
 import { firstName } from "@/lib/format";
+import { NO_OWNER, teamColor } from "@/lib/team";
 
-export const SERIES = { answered: "#3a6df0", lost: "#e0524c", over: "#d98200" } as const;
+/** Contestadas en grafito y perdidas en rojo: el azul, la mandarina y demás quedan para las personas. */
+export const SERIES = { answered: "#4b5aa6", lost: "#e0524c" } as const;
 
 export interface DistributionRow {
   id: string;
@@ -20,17 +24,28 @@ export interface DistributionRow {
 }
 
 /**
- * Reparto por comercial: una barra por persona contra la línea de "parejo" (el total dividido entre
- * quienes trabajaron). Quien recibe mucho más que lo parejo se marca en ámbar con su etiqueta.
+ * Reparto por comercial: una barra por persona, en su color, contra la línea de "parejo" (el total
+ * dividido entre quienes trabajaron). Quien recibe mucho más que lo parejo lleva una alerta con texto.
  */
 export function DistributionBars({ rows, unit, emptyText }: { rows: DistributionRow[]; unit: [string, string]; emptyText: string }) {
   const [hover, setHover] = useState<string | null>(null);
+  const team = useTeam();
+  const colorOf = (id: string) => {
+    const m = team.find((x) => x.id === id);
+    return m ? teamColor(m.color).solid : NO_OWNER.solid;
+  };
   const total = rows.reduce((s, r) => s + r.value, 0);
   const working = rows.filter((r) => r.value > 0 || r.presence !== "offline").length || 1;
   const fair = total / working;
   const max = Math.max(...rows.map((r) => r.value), fair * 1.15, 1);
   const pct = (v: number) => `${(v / max) * 100}%`;
   const isOver = (v: number) => total >= 10 && v > fair * 1.5;
+  // Las barras crecen una vez al cargar: el único movimiento de la pantalla.
+  const [grown, setGrown] = useState(false);
+  useEffect(() => {
+    const t = requestAnimationFrame(() => setGrown(true));
+    return () => cancelAnimationFrame(t);
+  }, []);
 
   if (total === 0) return <p className="py-10 text-center text-[13.5px] text-muted">{emptyText}</p>;
 
@@ -44,25 +59,30 @@ export function DistributionBars({ rows, unit, emptyText }: { rows: Distribution
           return (
             <div
               key={r.id}
-              className="grid grid-cols-[148px_minmax(0,1fr)] items-center gap-4 rounded-md px-2 py-1.5 sm:grid-cols-[190px_minmax(0,1fr)]"
+              className="grid grid-cols-[148px_minmax(0,1fr)] items-center gap-4 rounded-md px-2 py-2 sm:grid-cols-[190px_minmax(0,1fr)]"
               onMouseEnter={() => setHover(r.id)}
               onMouseLeave={() => setHover(null)}
             >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <Dot tone={p.tone} />
+              <div className="flex min-w-0 items-center gap-3">
+                <AgentAvatar agent={r.id} name={r.name} size={34} presence />
                 <span className="min-w-0">
                   <span className="block truncate text-[14px] font-medium">{r.name}</span>
                   <span className="block text-[12px] text-muted">{p.label}</span>
                 </span>
               </div>
-              <div className="relative flex h-7 items-center" role="img" aria-label={`${r.name}: ${r.value} ${r.value === 1 ? unit[0] : unit[1]}, ${share} % del total`}>
+              <div className="relative flex h-8 items-center" role="img" aria-label={`${r.name}: ${r.value} ${r.value === 1 ? unit[0] : unit[1]}, ${share} % del total`}>
                 <span
-                  className={cn("h-3.5 rounded-r-[4px] transition-[width,opacity] duration-500 ease-out", hover && hover !== r.id && "opacity-50")}
-                  style={{ width: pct(r.value), minWidth: r.value ? 4 : 0, background: over ? SERIES.over : SERIES.answered }}
+                  className={cn("h-[22px] rounded-r-[4px] transition-[width,opacity] duration-700 ease-out", hover && hover !== r.id && "opacity-40")}
+                  style={{ width: grown ? pct(r.value) : 0, minWidth: r.value && grown ? 4 : 0, background: colorOf(r.id) }}
                 />
-                <span className="relative z-[1] ml-1.5 flex items-baseline gap-1.5 rounded-xs bg-surface px-1 whitespace-nowrap">
-                  <span className="text-[15px] font-semibold figure">{r.value}</span>
-                  {over && <span className="text-[12px] font-medium text-hold-ink">recibe de más</span>}
+                <span className="relative z-[1] ml-1.5 flex items-center gap-2 rounded-xs bg-surface px-1 whitespace-nowrap">
+                  <span className="text-[18px] font-bold figure">{r.value}</span>
+                  {over && (
+                    <span className="inline-flex h-6 items-center gap-1 rounded-full bg-hold-soft px-2 text-[12px] font-semibold text-hold-ink">
+                      <TriangleAlert className="size-3.5" />
+                      recibe de más
+                    </span>
+                  )}
                 </span>
                 {hover === r.id && (
                   <span className="pointer-events-none absolute -top-9 left-0 z-10 rounded-sm bg-ink px-2.5 py-1.5 text-[12px] whitespace-nowrap text-white shadow-float" style={{ left: `min(${pct(r.value)}, calc(100% - 180px))` }}>
@@ -173,5 +193,57 @@ export function HourColumns({ buckets }: { buckets: HourBucket[] }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Tacómetro: qué tanto se cumple la promesa de "el cliente vuelve con su mismo comercial".
+ * Un solo valor contra 100 %, en la forma de un indicador de tablero de carro.
+ */
+export function Gauge({ value, label }: { value: number; label: string }) {
+  const v = Math.max(0, Math.min(100, value));
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const t = requestAnimationFrame(() => setShown(v));
+    return () => cancelAnimationFrame(t);
+  }, [v]);
+  const tone = v >= 85 ? "#12b76a" : v >= 60 ? "#f5b13d" : "#ff6b66";
+  const angle = -90 + (shown / 100) * 180;
+  return (
+    <figure className="relative w-full max-w-[260px]" role="img" aria-label={`${Math.round(v)} % ${label}`}>
+      <svg viewBox="0 0 200 116" className="w-full overflow-visible">
+        <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="rgb(255 255 255 / 0.1)" strokeWidth="14" strokeLinecap="round" />
+        <path
+          d="M 20 100 A 80 80 0 0 1 180 100"
+          fill="none"
+          stroke={tone}
+          strokeWidth="14"
+          strokeLinecap="round"
+          pathLength={100}
+          strokeDasharray={`${shown} 100`}
+          style={{ transition: "stroke-dasharray 1.1s cubic-bezier(0.2,0.8,0.2,1)" }}
+        />
+        {[0, 25, 50, 75, 100].map((t) => {
+          const a = Math.PI - (t / 100) * Math.PI;
+          return (
+            <line
+              key={t}
+              x1={100 + Math.cos(a) * 62}
+              y1={100 - Math.sin(a) * 62}
+              x2={100 + Math.cos(a) * 68}
+              y2={100 - Math.sin(a) * 68}
+              stroke="rgb(255 255 255 / 0.35)"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          );
+        })}
+        <g style={{ transform: `rotate(${angle}deg)`, transformOrigin: "100px 100px", transition: "transform 1.1s cubic-bezier(0.2,0.8,0.2,1)" }}>
+          <line x1="100" y1="100" x2="100" y2="44" stroke="white" strokeWidth="3" strokeLinecap="round" />
+        </g>
+        <circle cx="100" cy="100" r="7" fill="white" />
+        <circle cx="100" cy="100" r="3" fill="#141a24" />
+      </svg>
+    </figure>
   );
 }

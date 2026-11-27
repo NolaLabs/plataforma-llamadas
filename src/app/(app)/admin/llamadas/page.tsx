@@ -6,7 +6,8 @@ import { Download, PhoneIncoming, PhoneMissed, PhoneOutgoing, Search, Voicemail 
 import { PageHeader } from "@/components/shell/PageHeader";
 import { Drawer } from "@/components/Drawer";
 import { CustomerHistory } from "@/components/call/CustomerHistory";
-import { Avatar, Button, Chip, Empty, Input, PriceTag, Segmented, Select, Skeleton, cn } from "@/components/ui";
+import { Button, Chip, Empty, Input, PriceTag, Segmented, Select, Skeleton, cn } from "@/components/ui";
+import { AgentAvatar } from "@/components/team";
 import { clock, dayKey, dayRange, duration, firstName, shiftDay, TZ } from "@/lib/format";
 import { ROUTING_REASON, callStatus, outcomeOf } from "@/lib/labels";
 import { prettyPhone } from "@/lib/phone";
@@ -306,7 +307,7 @@ function CallTableRow({ c, onOpen }: { c: CallRow; onOpen: () => void }) {
       <td className="px-3 py-2.5">
         {c.agents ? (
           <span className="inline-flex items-center gap-2">
-            <Avatar name={c.agents.name} size={24} />
+            <AgentAvatar agent={c.agent_id} name={c.agents.name} size={24} />
             {firstName(c.agents.name)}
           </span>
         ) : (
