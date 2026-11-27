@@ -76,6 +76,9 @@ export default function Console() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [dial, setDial] = useState("");
   const inCallRef = useRef(false);
+  // Llamada que el servidor está creando hacia este navegador (atender cola / devolver llamada)
+  const pendingOutRef = useRef<{ callRef: string; phone: string; at: number } | null>(null);
+  const wireCallRef = useRef<(call: Call, ref: { callRef: string; phone: string }) => void>(() => {});
   const statusRef = useRef<Status>("offline");
 
   const heartbeat = useCallback(async (patch: { status?: Status; inCall?: boolean } = {}) => {
@@ -138,6 +141,14 @@ export default function Console() {
           if (r2.ok) device.updateToken((await r2.json()).token);
         });
         device.on("incoming", (call: Call) => {
+          // Pierna que pidió el propio comercial → se contesta sola
+          const pending = pendingOutRef.current;
+          if (pending && Date.now() - pending.at < 30000) {
+            pendingOutRef.current = null;
+            call.accept();
+            wireCallRef.current(call, { callRef: pending.callRef, phone: pending.phone });
+            return;
+          }
           setIncoming(call);
           const phone = call.customParameters.get("customerPhone") ?? "";
           loadCustomer(phone);
@@ -170,6 +181,10 @@ export default function Console() {
     return () => clearInterval(t);
   }, [heartbeat, refresh]);
 
+  useEffect(() => {
+    wireCallRef.current = wireCall;
+  }, [wireCall]);
+
   function accept() {
     if (!incoming) return;
     const callRef = incoming.customParameters.get("callId") ?? "";
@@ -194,19 +209,34 @@ export default function Console() {
 
   async function attendQueued() {
     const next = summary?.queued[0];
-    if (!next || !deviceRef.current) return;
+    if (!next || active) return;
     await loadCustomer(next.customers.phone_e164);
-    const call = await deviceRef.current.connect({ params: { action: "dequeue" } });
-    wireCall(call, { callRef: next.id, phone: next.customers.phone_e164 });
+    pendingOutRef.current = { callRef: next.id, phone: next.customers.phone_e164, at: Date.now() };
+    const r = await fetch("/api/agent/attend-next", { method: "POST" });
+    if (!r.ok) {
+      pendingOutRef.current = null;
+      setError("No se pudo conectar con el cliente en espera.");
+      refresh();
+    }
   }
 
   async function callOut(phone: string, callbackId?: string) {
-    if (!deviceRef.current || active) return;
+    if (active) return;
     await loadCustomer(phone);
-    const params: Record<string, string> = { action: "call", To: phone };
-    if (callbackId) params.callbackId = callbackId;
-    const call = await deviceRef.current.connect({ params });
-    wireCall(call, { callRef: "", phone });
+    // El id real llega en la respuesta; se marca pendiente antes para no perder la llamada entrante
+    pendingOutRef.current = { callRef: "", phone, at: Date.now() };
+    const r = await fetch("/api/agent/call-out", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ phone, callbackId }),
+    });
+    if (!r.ok) {
+      pendingOutRef.current = null;
+      return setError("No se pudo iniciar la llamada. Revisa el número.");
+    }
+    const { callId, phone: e164 } = await r.json();
+    if (pendingOutRef.current) pendingOutRef.current = { ...pendingOutRef.current, callRef: callId, phone: e164 };
+    else setCallInfo({ callRef: callId, phone: e164 });
   }
 
   async function markCallback(id: string, s: "hecho" | "cancelado") {

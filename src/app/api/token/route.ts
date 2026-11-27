@@ -13,7 +13,10 @@ export async function GET() {
     ttl: 3600,
   });
   token.addGrant(
-    new AccessToken.VoiceGrant({ incomingAllow: true, outgoingApplicationSid: env.twilioTwimlAppSid }),
+    new AccessToken.VoiceGrant({
+      incomingAllow: true,
+      ...(env.twilioTwimlAppSid ? { outgoingApplicationSid: env.twilioTwimlAppSid } : {}),
+    }),
   );
   return Response.json({ token: token.toJwt(), identity: agentIdentity(agent.id), agent: { id: agent.id, name: agent.name, role: agent.role } });
 }

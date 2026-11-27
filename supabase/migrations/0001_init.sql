@@ -135,3 +135,11 @@ alter table call_attempts enable row level security;
 alter table call_notes enable row level security;
 alter table callbacks enable row level security;
 alter table settings enable row level security;
+
+-- Permisos para la clave service_role (el servidor). En proyectos nuevos de Supabase
+-- las tablas creadas por SQL no se exponen automáticamente a la Data API.
+grant usage on schema public to service_role;
+grant all on all tables in schema public to service_role;
+grant all on all sequences in schema public to service_role;
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;

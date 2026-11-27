@@ -37,7 +37,9 @@ Cliente llama al 312 (anuncio) ──desvío del operador──▶ Número virtu
 | `/api/voice/wait`, `/queue-result` | `<Enqueue>` | Música/mensaje en espera, salida de la cola |
 | `/api/voice/hold` | Botón "Poner en espera" (vía REST) | Mete la llamada a la cola del comercial |
 | `/api/voice/voicemail-done` | `<Record action>` | Guarda el mensaje de voz |
-| `/api/voice/outgoing` | TwiML App (navegador) | "Atender siguiente" (cola) y "Devolver llamada" |
+| `/api/agent/attend-next`, `/api/agent/call-out` | Consola | El servidor llama al navegador del comercial (se contesta solo) |
+| `/api/voice/agent-leg` | Llamada creada por el servidor | Conecta esa pierna con la cola del comercial o con el número del cliente |
+| `/api/voice/outgoing` | TwiML App (opcional, no se usa por defecto) | Llamadas iniciadas desde el navegador |
 | `/api/voice/dequeued` | `<Queue url>` | Marca como atendida la llamada sacada de la cola |
 | `/api/token`, `/api/agent/*`, `/api/customers/lookup`, `/api/calls/*`, `/api/callbacks/*` | Consola | Softphone, estado, ficha, notas |
 | `/api/admin/*` | Panel admin | Métricas y reasignación |
@@ -55,7 +57,7 @@ Pantallas: `/login`, `/agente` (consola del comercial), `/admin` (solo rol admin
 ### 2. Twilio
 1. Crear cuenta (idealmente a nombre del cliente). Completar el *Regulatory Bundle* de Colombia y comprar un número colombiano con capacidad de voz.
 2. Account → API keys → crear una *Standard API key* (SID `SK…` + secreto).
-3. Voice → TwiML Apps → crear una con **Voice URL** = `https://<app>/api/voice/outgoing` (POST). Copiar el SID `AP…`.
+3. (No hace falta TwiML App: "Atender siguiente" y "Devolver llamada" los inicia el servidor llamando al navegador del comercial.)
 4. En el número comprado → Voice configuration:
    - *A call comes in*: Webhook `https://<app>/api/voice/incoming` (POST)
    - *Call status changes*: `https://<app>/api/voice/call-status` (POST)
