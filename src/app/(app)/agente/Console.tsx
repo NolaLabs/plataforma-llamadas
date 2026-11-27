@@ -438,9 +438,19 @@ function PhoneIndicator({ state }: { state: PhoneState }) {
 /* ── Llamada entrante ────────────────────────────────────────────────────────── */
 
 function ReasonChip({ reason, owner }: { reason: string | undefined; owner: string | null }) {
-  if (reason === "sticky") return <Chip className="bg-busy text-white">Cliente tuyo</Chip>;
-  if (reason === "fallback") return <Chip className="bg-hold text-white">{owner ? `Cliente de ${firstName(owner)}, que no contestó` : "Cliente de otro comercial"}</Chip>;
-  return <Chip className="bg-white/[0.12] text-white">Cliente nuevo</Chip>;
+  if (reason === "sticky")
+    return (
+      <Chip tone="busy" solid>
+        Cliente tuyo
+      </Chip>
+    );
+  if (reason === "fallback")
+    return (
+      <Chip tone="hold" solid>
+        {owner ? `Cliente de ${firstName(owner)}, que no contestó` : "Cliente de otro comercial"}
+      </Chip>
+    );
+  return <Chip solid>Cliente nuevo</Chip>;
 }
 
 function CallerIdentity({ name, phone, vehicle, big }: { name: string | null | undefined; phone: string; vehicle?: string | null; big?: boolean }) {
@@ -552,7 +562,7 @@ function ActiveCard({ session, lookup, muted, onMute, onHangup }: { session: Ses
         </span>
         <p className="text-[15px] font-semibold">{session.connectedAt ? "En llamada" : session.direction === "outbound" ? "Llamando…" : "Conectando…"}</p>
         {muted && (
-          <Chip className="bg-hold text-white" icon={<MicOff className="size-3" />}>
+          <Chip tone="hold" solid icon={<MicOff className="size-3" />}>
             Micrófono silenciado
           </Chip>
         )}

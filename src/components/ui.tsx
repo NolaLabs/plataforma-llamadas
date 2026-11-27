@@ -99,9 +99,19 @@ const TONE_DOT: Record<Tone, string> = {
   tag: "bg-tag",
 };
 
-export function Chip({ tone = "neutral", dot, icon, children, className }: { tone?: Tone; dot?: boolean; icon?: ReactNode; children: ReactNode; className?: string }) {
+/** Versión sólida, para usar sobre fondo oscuro (la tarjeta de llamada). */
+const TONE_SOLID: Record<Tone, string> = {
+  go: "bg-go text-white",
+  busy: "bg-busy text-white",
+  hold: "bg-hold text-white",
+  stop: "bg-stop text-white",
+  neutral: "bg-white/[0.12] text-white",
+  tag: "bg-tag text-ink",
+};
+
+export function Chip({ tone = "neutral", solid, dot, icon, children, className }: { tone?: Tone; solid?: boolean; dot?: boolean; icon?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap", TONE_CHIP[tone], className)}>
+    <span className={cn("inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium whitespace-nowrap", (solid ? TONE_SOLID : TONE_CHIP)[tone], className)}>
       {dot && <span className={cn("size-1.5 rounded-full", TONE_DOT[tone])} aria-hidden />}
       {icon}
       {children}
