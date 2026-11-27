@@ -334,13 +334,17 @@ export default function Console() {
           {incoming && <HistoryPanel lookup={lookup} skip={incoming.customParameters.get("callId")} />}
 
           {!incoming && !session && (
-            <Standby status={status} phoneState={phoneState} summary={summary} dial={dial} setDial={setDial} onCall={() => dial && callOut(dial)} />
+            <>
+              <Standby status={status} phoneState={phoneState} summary={summary} dial={dial} setDial={setDial} onCall={() => dial && callOut(dial)} />
+              {/* Mientras no suena nada, lo que hay que hacer: devolver llamadas */}
+              <CallbacksBoard summary={summary} disabled={phoneState !== "ready"} onCall={(phone, id) => callOut(phone, id)} onMark={markCallback} />
+            </>
           )}
         </section>
 
         <aside className="space-y-6">
           <QueuePanel summary={summary} disabled={inCall || !!incoming || phoneState !== "ready"} onAttend={attendQueued} />
-          <CallbacksPanel summary={summary} disabled={inCall || phoneState !== "ready"} onCall={(phone, id) => callOut(phone, id)} onMark={markCallback} />
+          {(incoming || session) && <CallbacksPanel summary={summary} disabled={inCall || phoneState !== "ready"} onCall={(phone, id) => callOut(phone, id)} onMark={markCallback} />}
           <RecentPanel summary={summary} />
         </aside>
       </main>
@@ -820,25 +824,152 @@ function QueuePanel({ summary, disabled, onAttend }: { summary: Summary | null; 
   );
 }
 
-function CallbacksPanel({
-  summary,
-  disabled,
-  onCall,
-  onMark,
-}: {
-  summary: Summary | null;
-  disabled: boolean;
-  onCall: (phone: string, id: string) => void;
-  onMark: (id: string, s: "hecho" | "cancelado") => void;
-}) {
-  const [showAll, setShowAll] = useState(false);
-  // Primero lo que ya toca devolver; después los seguimientos programados para más adelante.
+type Callback = Summary["callbacks"][number];
+type CallbackActions = { disabled: boolean; onCall: (phone: string, id: string) => void; onMark: (id: string, s: "hecho" | "cancelado") => void };
+
+/** Primero lo que ya toca devolver; después los seguimientos programados para más adelante. */
+function splitCallbacks(summary: Summary | null) {
   const now = Date.now();
-  const isLater = (c: Summary["callbacks"][number]) => c.reason === "follow_up" && new Date(c.due_at).getTime() > now;
-  const due = (summary?.callbacks ?? []).filter((c) => !isLater(c));
-  const later = (summary?.callbacks ?? []).filter(isLater).sort((a, b) => a.due_at.localeCompare(b.due_at));
+  const isLater = (c: Callback) => c.reason === "follow_up" && new Date(c.due_at).getTime() > now;
+  const all = summary?.callbacks ?? [];
+  return {
+    due: all.filter((c) => !isLater(c)),
+    later: all.filter(isLater).sort((a, b) => a.due_at.localeCompare(b.due_at)),
+  };
+}
+
+function laterDate(iso: string) {
+  return new Date(iso).toLocaleString("es-CO", { timeZone: "America/Bogota", weekday: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
+function ReasonTile({ c, size = 8 }: { c: Callback; size?: 8 | 10 }) {
+  const r = CALLBACK_REASON[c.reason] ?? { label: c.reason, tone: "neutral" as const };
+  const Icon = c.reason === "voicemail" ? Voicemail : c.reason === "follow_up" ? CalendarClock : PhoneMissed;
+  return (
+    <span
+      className={cn(
+        "grid shrink-0 place-items-center",
+        size === 10 ? "size-10 rounded-lg" : "size-8 rounded-md",
+        r.tone === "stop" ? "bg-stop-soft text-stop" : r.tone === "hold" ? "bg-hold-soft text-hold-ink" : "bg-busy-soft text-busy",
+      )}
+      aria-hidden
+    >
+      <Icon className={size === 10 ? "size-[18px]" : "size-4"} />
+    </span>
+  );
+}
+
+/**
+ * Por devolver, en grande: ocupa la consola mientras no suena nada, porque es lo que hay que hacer
+ * entre llamada y llamada.
+ */
+function CallbacksBoard({ summary, disabled, onCall, onMark }: { summary: Summary | null } & CallbackActions) {
+  const [showAllLater, setShowAllLater] = useState(false);
+  const { due, later } = splitCallbacks(summary);
+  const laterShown = showAllLater ? later : later.slice(0, 4);
+
+  return (
+    <section aria-label="Por devolver">
+      <header className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-1">
+        <div>
+          <h2 className="flex items-center gap-2.5 text-[22px] font-bold display">
+            Por devolver
+            {due.length > 0 && <span className="grid h-6 min-w-6 place-items-center rounded-full bg-stop px-2 text-[13px] font-semibold text-white tnum">{due.length}</span>}
+          </h2>
+          <p className="mt-1 text-[13.5px] text-muted">Clientes tuyos que llamaron y no alcanzaste a atender, y los seguimientos que ya tocan.</p>
+        </div>
+      </header>
+
+      {!summary ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="h-36 animate-pulse rounded-xl bg-ink/[0.05]" />
+          <div className="h-36 animate-pulse rounded-xl bg-ink/[0.05]" />
+        </div>
+      ) : due.length === 0 ? (
+        <div className="flex items-center gap-4 rounded-xl border border-dashed border-line-strong px-6 py-6">
+          <span className="grid size-11 shrink-0 place-items-center rounded-full bg-go-soft text-go-ink">
+            <Check className="size-5" strokeWidth={2.4} />
+          </span>
+          <div>
+            <p className="text-[15px] font-semibold">Estás al día</p>
+            <p className="text-[13.5px] text-muted">No tienes llamadas por devolver. Las que se pierdan aparecen aquí.</p>
+          </div>
+        </div>
+      ) : (
+        <ul className="grid gap-3 md:grid-cols-2">
+          {due.map((c) => {
+            const r = CALLBACK_REASON[c.reason] ?? { label: c.reason, tone: "neutral" as const };
+            return (
+              <li key={c.id} className="flex flex-col rounded-xl border border-line bg-surface p-4 shadow-lift">
+                <div className="flex items-start gap-3">
+                  <ReasonTile c={c} size={10} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[15.5px] font-semibold">{c.customers.name ?? <span className="figure">{prettyPhone(c.customers.phone_e164)}</span>}</p>
+                    <p className="mt-0.5 text-[13px] text-muted">
+                      {r.label}, {c.reason === "follow_up" ? `tocaba ${when(c.due_at)}` : when(c.created_at)}
+                    </p>
+                    {c.customers.vehicle && (
+                      <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12.5px] text-ink/75">
+                        <Car className="size-3.5 text-faint" />
+                        {c.customers.vehicle}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                {c.calls?.voicemail_url && <VoicemailPlayer src={voicemailSrc(c.calls.voicemail_url)} inset={false} />}
+                <div className="mt-auto flex items-center gap-2 pt-4">
+                  <Button size="md" variant="primary" disabled={disabled} onClick={() => onCall(c.customers.phone_e164, c.id)} icon={<PhoneOutgoing className="size-4" />}>
+                    Devolver
+                  </Button>
+                  <Button size="md" variant="ghost" onClick={() => onMark(c.id, "hecho")} icon={<Check className="size-4" />}>
+                    Ya quedó
+                  </Button>
+                  {c.customers.name && <span className="ml-auto text-[12.5px] text-muted figure">{prettyPhone(c.customers.phone_e164)}</span>}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {later.length > 0 && (
+        <div className="mt-8">
+          <h3 className="text-[15px] font-semibold">Programadas para después</h3>
+          <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+            {laterShown.map((c) => (
+              <li key={c.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+                <ReasonTile c={c} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-medium">{c.customers.name ?? prettyPhone(c.customers.phone_e164)}</span>
+                  <span className="block text-[12.5px] text-busy-ink first-letter:uppercase">{laterDate(c.due_at)}</span>
+                </span>
+                <Button size="sm" variant="secondary" disabled={disabled} onClick={() => onCall(c.customers.phone_e164, c.id)} icon={<PhoneOutgoing className="size-3.5" />}>
+                  Llamar ya
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => onMark(c.id, "hecho")} icon={<Check className="size-3.5" />}>
+                  Ya quedó
+                </Button>
+              </li>
+            ))}
+          </ul>
+          {later.length > 4 && (
+            <button type="button" onClick={() => setShowAllLater(!showAllLater)} className="mt-2 text-[13px] font-medium text-busy-ink hover:underline">
+              {showAllLater ? "Mostrar menos" : `Ver los ${later.length} programados`}
+            </button>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Versión compacta para la columna lateral, mientras hablas o te suena alguien. */
+function CallbacksPanel({ summary, disabled, onCall, onMark }: { summary: Summary | null } & CallbackActions) {
+  const [showAll, setShowAll] = useState(false);
+  const { due, later } = splitCallbacks(summary);
   const all = [...due, ...later];
   const items = showAll ? all : all.slice(0, 5);
+  const isLater = (c: Callback) => later.includes(c);
   return (
     <RailPanel title="Por devolver" count={due.length} tone="stop">
       {!summary ? (
@@ -853,69 +984,55 @@ function CallbacksPanel({
         </p>
       ) : (
         <>
-        <ul className="divide-y divide-line border-t border-line">
-          {items.map((c, i) => {
-            const r = CALLBACK_REASON[c.reason] ?? { label: c.reason, tone: "neutral" as const };
-            const firstLater = isLater(c) && (i === 0 || !isLater(items[i - 1]));
-            const Icon = c.reason === "voicemail" ? Voicemail : c.reason === "follow_up" ? CalendarClock : PhoneMissed;
-            const due = new Date(c.due_at).getTime();
-            const future = c.reason === "follow_up" && due > Date.now();
-            return (
-              <li key={c.id} className="px-5 py-3.5">
-                {firstLater && <p className="-mx-5 -mt-3.5 mb-3.5 border-b border-line bg-sunken px-5 py-2 text-[12.5px] font-medium text-muted">Programadas para después</p>}
-                <div className="flex items-start gap-3">
-                  <span
-                    className={cn(
-                      "grid size-8 shrink-0 place-items-center rounded-md",
-                      r.tone === "stop" ? "bg-stop-soft text-stop" : r.tone === "hold" ? "bg-hold-soft text-hold-ink" : "bg-busy-soft text-busy",
-                    )}
-                    aria-hidden
-                  >
-                    <Icon className="size-4" />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[14px] font-medium">{c.customers.name ?? prettyPhone(c.customers.phone_e164)}</p>
-                    <p className="mt-0.5 text-[12.5px] text-muted">{r.label}</p>
-                    <p className={cn("text-[12.5px]", future ? "text-busy-ink" : "text-muted")}>
-                      {future
-                        ? `Para el ${new Date(c.due_at).toLocaleString("es-CO", { timeZone: "America/Bogota", weekday: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}`
-                        : c.reason === "follow_up"
-                          ? `Tocaba ${when(c.due_at)}`
-                          : when(c.created_at)}
-                    </p>
+          <ul className="divide-y divide-line border-t border-line">
+            {items.map((c, i) => {
+              const r = CALLBACK_REASON[c.reason] ?? { label: c.reason, tone: "neutral" as const };
+              const future = isLater(c);
+              const firstLater = future && (i === 0 || !isLater(items[i - 1]));
+              return (
+                <li key={c.id} className="px-5 py-3.5">
+                  {firstLater && <p className="-mx-5 -mt-3.5 mb-3.5 border-b border-line bg-sunken px-5 py-2 text-[12.5px] font-medium text-muted">Programadas para después</p>}
+                  <div className="flex items-start gap-3">
+                    <ReasonTile c={c} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[14px] font-medium">{c.customers.name ?? prettyPhone(c.customers.phone_e164)}</p>
+                      <p className="mt-0.5 text-[12.5px] text-muted">{r.label}</p>
+                      <p className={cn("text-[12.5px]", future ? "text-busy-ink" : "text-muted")}>
+                        {future ? `Para el ${laterDate(c.due_at)}` : c.reason === "follow_up" ? `Tocaba ${when(c.due_at)}` : when(c.created_at)}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                {c.calls?.voicemail_url && <VoicemailPlayer src={voicemailSrc(c.calls.voicemail_url)} />}
-                <div className="mt-2.5 flex gap-2 pl-11">
-                  <Button size="sm" variant={future ? "secondary" : "primary"} disabled={disabled} onClick={() => onCall(c.customers.phone_e164, c.id)} icon={<PhoneOutgoing className="size-3.5" />}>
-                    Devolver
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => onMark(c.id, "hecho")} icon={<Check className="size-3.5" />}>
-                    Ya quedó
-                  </Button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-        {all.length > 5 && (
-          <button type="button" onClick={() => setShowAll(!showAll)} className="w-full border-t border-line py-3 text-[13px] font-medium text-busy-ink hover:bg-sunken">
-            {showAll ? "Mostrar menos" : `Ver las ${all.length} por devolver`}
-          </button>
-        )}
+                  {c.calls?.voicemail_url && <VoicemailPlayer src={voicemailSrc(c.calls.voicemail_url)} />}
+                  <div className="mt-2.5 flex gap-2 pl-11">
+                    <Button size="sm" variant={future ? "secondary" : "primary"} disabled={disabled} onClick={() => onCall(c.customers.phone_e164, c.id)} icon={<PhoneOutgoing className="size-3.5" />}>
+                      Devolver
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => onMark(c.id, "hecho")} icon={<Check className="size-3.5" />}>
+                      Ya quedó
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {all.length > 5 && (
+            <button type="button" onClick={() => setShowAll(!showAll)} className="w-full border-t border-line py-3 text-[13px] font-medium text-busy-ink hover:bg-sunken">
+              {showAll ? "Mostrar menos" : `Ver las ${all.length} por devolver`}
+            </button>
+          )}
         </>
       )}
     </RailPanel>
   );
 }
 
-export function VoicemailPlayer({ src, className }: { src: string; className?: string }) {
+export function VoicemailPlayer({ src, inset = true, className }: { src: string; inset?: boolean; className?: string }) {
   const ref = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [progress, setProgress] = useState(0);
   const [length, setLength] = useState(0);
   return (
-    <div className={cn("mt-2.5 ml-11 flex items-center gap-3 rounded-md bg-hold-soft px-2.5 py-2", className)}>
+    <div className={cn("flex items-center gap-3 rounded-md bg-hold-soft px-2.5 py-2", inset ? "mt-2.5 ml-11" : "mt-3", className)}>
       <button
         type="button"
         aria-label={playing ? "Pausar mensaje de voz" : "Escuchar mensaje de voz"}
